@@ -459,6 +459,8 @@
         <Setter Property="BorderThickness" Value="0" />
         <Setter Property="Padding" Value="8,0" />
         <Setter Property="Background" Value="Transparent" />
+        <!-- 显式指定前景色：否则选中行会继承系统高亮前景（浅色主题下为白字，在淡蓝底上看不清） -->
+        <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}" />
         <Setter Property="FocusVisualStyle" Value="{x:Null}" />
         <Setter Property="Template">
             <Setter.Value>
@@ -474,7 +476,12 @@
         <Style.Triggers>
             <Trigger Property="IsSelected" Value="True">
                 <Setter Property="Background" Value="Transparent" />
+                <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}" />
             </Trigger>
+            <!-- 无响应进程整行标红（在单元格级别设置，确保覆盖选中态） -->
+            <DataTrigger Binding="{Binding IsNotResponding}" Value="True">
+                <Setter Property="Foreground" Value="{DynamicResource Brush.Danger}" />
+            </DataTrigger>
         </Style.Triggers>
     </Style>
 
@@ -758,6 +765,57 @@
                 </Setter>
             </Trigger>
         </Style.Triggers>
+    </Style>
+
+    <!-- ============================ 矢量图标 ============================ -->
+    <!-- 用几何图形而非图标字体绘制小图标：不依赖 Segoe Fluent/MDL2 字体，任何系统都不会显示成方块 -->
+
+    <Style x:Key="LockIcon" TargetType="Control">
+        <Setter Property="Width" Value="11" />
+        <Setter Property="Height" Value="13" />
+        <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="IsTabStop" Value="False" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Control">
+                    <Viewbox Stretch="Uniform">
+                        <Grid Width="12" Height="14">
+                            <Path Data="M2.7,6.7 V5 A3.3,3.3 0 0 1 9.3,5 V6.7"
+                                  Stroke="{TemplateBinding Foreground}"
+                                  StrokeThickness="1.5"
+                                  StrokeStartLineCap="Round"
+                                  StrokeEndLineCap="Round" />
+                            <Border VerticalAlignment="Bottom"
+                                    Height="7.6"
+                                    CornerRadius="1.8"
+                                    Background="{TemplateBinding Foreground}" />
+                        </Grid>
+                    </Viewbox>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="CloseIcon" TargetType="Control">
+        <Setter Property="Width" Value="9" />
+        <Setter Property="Height" Value="9" />
+        <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="IsTabStop" Value="False" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Control">
+                    <Viewbox Stretch="Uniform">
+                        <Path Data="M1,1 L9,9 M9,1 L1,9"
+                              Stroke="{TemplateBinding Foreground}"
+                              StrokeThickness="1.6"
+                              StrokeStartLineCap="Round"
+                              StrokeEndLineCap="Round" />
+                    </Viewbox>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
     </Style>
 
     <!-- ============================ 提示 / 菜单 ============================ -->

@@ -14,20 +14,23 @@
   </component>
   <component name="ChangeListManager">
     <list default="true" id="ccd0b574-cddd-4e57-a2fd-22e3e85a52d7" name="更改" comment="">
-      <change beforePath="$PROJECT_DIR$/.gitignore" beforeDir="false" afterPath="$PROJECT_DIR$/.gitignore" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/.idea/.idea.ProcessAnalyzer/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/.idea.ProcessAnalyzer/.idea/workspace.xml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/ProcessAnalyzer.sln" beforeDir="false" afterPath="$PROJECT_DIR$/ProcessAnalyzer.sln" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/ProcessAnalyzer/App.xaml" beforeDir="false" afterPath="$PROJECT_DIR$/ProcessAnalyzer/App.xaml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/ProcessAnalyzer/App.xaml.cs" beforeDir="false" afterPath="$PROJECT_DIR$/ProcessAnalyzer/App.xaml.cs" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/ProcessAnalyzer/AssemblyInfo.cs" beforeDir="false" afterPath="$PROJECT_DIR$/ProcessAnalyzer/AssemblyInfo.cs" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/ProcessAnalyzer/MainWindow.xaml" beforeDir="false" afterPath="$PROJECT_DIR$/ProcessAnalyzer/MainWindow.xaml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/ProcessAnalyzer/MainWindow.xaml.cs" beforeDir="false" afterPath="$PROJECT_DIR$/ProcessAnalyzer/MainWindow.xaml.cs" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/ProcessAnalyzer/ProcessAnalyzer.csproj" beforeDir="false" afterPath="$PROJECT_DIR$/ProcessAnalyzer/ProcessAnalyzer.csproj" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/ProcessAnalyzer/Themes/Controls.xaml" beforeDir="false" afterPath="$PROJECT_DIR$/ProcessAnalyzer/Themes/Controls.xaml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/README.md" beforeDir="false" afterPath="$PROJECT_DIR$/README.md" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/docs/screenshots/01-overview.png" beforeDir="false" afterPath="$PROJECT_DIR$/docs/screenshots/01-overview.png" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/docs/screenshots/03-modules.png" beforeDir="false" afterPath="$PROJECT_DIR$/docs/screenshots/03-modules.png" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/docs/screenshots/04-threads.png" beforeDir="false" afterPath="$PROJECT_DIR$/docs/screenshots/04-threads.png" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/docs/screenshots/05-dark-theme.png" beforeDir="false" afterPath="$PROJECT_DIR$/docs/screenshots/05-dark-theme.png" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
     <option name="HIGHLIGHT_NON_ACTIVE_CHANGELIST" value="false" />
     <option name="LAST_RESOLUTION" value="IGNORE" />
+  </component>
+  <component name="DpaMonitoringSettings">
+    <option name="firstShow" value="false" />
   </component>
   <component name="Git.Settings">
     <option name="PREVIOUS_COMMIT_AUTHORS">
@@ -133,7 +136,8 @@
   <component name="VcsManagerConfiguration">
     <option name="CLEAR_INITIAL_COMMIT_MESSAGE" value="true" />
     <MESSAGE value="创建课程设计的WPF代码，实验目的是进程分析" />
-    <option name="LAST_COMMIT_MESSAGE" value="创建课程设计的WPF代码，实验目的是进程分析" />
+    <MESSAGE value="实现 Windows 进程分析器全部核心功能（WPF MVVM + Win32 P/Invoke）&#10;&#10;- 采样引擎：Toolhelp32 进程/模块快照补全父进程 ID 与受限进程信息，基于&#10;  TotalProcessorTime 增量计算 CPU 占用率，IsWow64Process2 / QueryFullProcessImageName /&#10;  NtQueryInformationProcess / 令牌查询等原生调用封装为不抛异常的查询&#10;- 进程视图：列表与父子拓扑树双视图（先序压平、孤儿挂根、成环兜底、展开状态持久），&#10;  支持名称/PID 搜索、多维快捷筛选与列排序&#10;- 详情面板：常规概览（命令行、所属用户、版本信息、运行时长、CPU 走势）、&#10;  已加载模块（基地址/大小/路径）、线程透视（状态、等待原因、累计 CPU 时间）&#10;- 进程干预：结束进程与结束进程树（二次确认、关键系统进程保护、子进程优先终止）、&#10;  定位文件位置、CSV/JSON 快照导出&#10;- 界面：浅色/深色双主题（含沉浸式深色标题栏）、自绘实时折线图、预警高亮与无响应标红、&#10;  以 PID 为键的增量刷新，保持选中项与滚动位置&#10;- 稳定性：全局异常兜底与日志、权限受限进程优雅降级、管理员提权重启入口&#10;- 工程化：新增 tests/Acceptance 无界面验收测试（87 项检查全部通过）、README 与界面截图" />
+    <option name="LAST_COMMIT_MESSAGE" value="实现 Windows 进程分析器全部核心功能（WPF MVVM + Win32 P/Invoke）&#10;&#10;- 采样引擎：Toolhelp32 进程/模块快照补全父进程 ID 与受限进程信息，基于&#10;  TotalProcessorTime 增量计算 CPU 占用率，IsWow64Process2 / QueryFullProcessImageName /&#10;  NtQueryInformationProcess / 令牌查询等原生调用封装为不抛异常的查询&#10;- 进程视图：列表与父子拓扑树双视图（先序压平、孤儿挂根、成环兜底、展开状态持久），&#10;  支持名称/PID 搜索、多维快捷筛选与列排序&#10;- 详情面板：常规概览（命令行、所属用户、版本信息、运行时长、CPU 走势）、&#10;  已加载模块（基地址/大小/路径）、线程透视（状态、等待原因、累计 CPU 时间）&#10;- 进程干预：结束进程与结束进程树（二次确认、关键系统进程保护、子进程优先终止）、&#10;  定位文件位置、CSV/JSON 快照导出&#10;- 界面：浅色/深色双主题（含沉浸式深色标题栏）、自绘实时折线图、预警高亮与无响应标红、&#10;  以 PID 为键的增量刷新，保持选中项与滚动位置&#10;- 稳定性：全局异常兜底与日志、权限受限进程优雅降级、管理员提权重启入口&#10;- 工程化：新增 tests/Acceptance 无界面验收测试（87 项检查全部通过）、README 与界面截图" />
   </component>
   <component name="XDebuggerManager">
     <breakpoint-manager>

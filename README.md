@@ -99,6 +99,7 @@
 | UI 流畅与增量刷新 | 以 PID 为键长期持有 `ProcessInfo` 实例，刷新时**就地更新**属性；行集合通过 `CollectionSync` 做最小差异合并（增/删/移动/就地更新），**从不 `Clear()`**，因此选中项、滚动位置、树展开状态都不会丢失 |
 | 管理员权限支持 | 清单声明 `asInvoker`；界面提供“管理员”按钮，通过 `runas` 以管理员身份重启 |
 | 视觉规范 | 浅色/深色双主题（动态换肤）、`Consolas` 等宽数字列、CPU>20% 或内存>500MB 预警底色、无响应进程整行标红、系统保护进程显示锁形标识、原生 `Polyline` 风格自绘 CPU/内存折线图 |
+| 应用标识与图标 | 自带多尺寸应用图标（16~256 px，进程树造型，与主色一致），exe / 标题栏 / 任务栏统一；界面小图标（锁、清除）均为几何矢量绘制，**不依赖 Segoe MDL2/Fluent 图标字体**，不会因系统字体缺失显示成方块 |
 
 ---
 
@@ -240,9 +241,11 @@ ProcessAnalyzer/                 ← 仓库根（解决方案）
 ├─ global.json                   ← 锁定 .NET 8 SDK
 ├─ docs/screenshots/             ← 界面截图（README 引用）
 ├─ tests/Acceptance/             ← 无界面验收测试
+├─ tools/make_icon.py            ← 应用图标生成脚本（Pillow）
 └─ ProcessAnalyzer/              ← WPF 主工程
     ├─ ProcessAnalyzer.csproj
     ├─ app.manifest
+    ├─ Assets/app.ico            ← 应用图标（exe + 窗口标题栏）
     ├─ App.xaml / App.xaml.cs
     ├─ MainWindow.xaml / MainWindow.xaml.cs
     ├─ AssemblyInfo.cs

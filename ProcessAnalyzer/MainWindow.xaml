@@ -9,6 +9,7 @@
         d:DesignHeight="760"
         d:DesignWidth="1200"
         Title="Windows 进程分析器 · ProcessAnalyzer"
+        Icon="Assets/app.ico"
         Height="760"
         Width="1200"
         MinHeight="600"
@@ -71,14 +72,15 @@
                                    Foreground="{DynamicResource Brush.TextMuted}"
                                    Visibility="{Binding HasSearchText, Converter={StaticResource InverseBoolToVis}}" />
                         <Button x:Name="ClearSearchButton"
-                                Content="✕"
                                 HorizontalAlignment="Right"
                                 Margin="0,0,5,0"
                                 VerticalAlignment="Center"
                                 Style="{StaticResource GhostIconButton}"
                                 Command="{Binding ClearSearchCommand}"
                                 Visibility="{Binding HasSearchText, Converter={StaticResource BoolToVis}}"
-                                ToolTip="清空搜索" />
+                                ToolTip="清空搜索">
+                            <Control Style="{StaticResource CloseIcon}" />
+                        </Button>
                     </Grid>
 
                     <!-- 视图切换 -->
@@ -314,14 +316,11 @@
                                                           Visibility="{Binding HasChildren, Converter={StaticResource BoolToVis}}"
                                                           Margin="0,0,3,0"
                                                           ToolTip="展开 / 折叠子进程" />
-                                            <TextBlock Text="&#xE72E;"
-                                                       FontFamily="Segoe MDL2 Assets"
-                                                       FontSize="10.5"
-                                                       Foreground="{DynamicResource Brush.TextMuted}"
-                                                       VerticalAlignment="Center"
-                                                       Margin="0,0,4,0"
-                                                       Visibility="{Binding IsProtected, Converter={StaticResource BoolToVis}}"
-                                                       ToolTip="系统保护进程 / 权限受限：部分底层数据不可读" />
+                                            <Control Style="{StaticResource LockIcon}"
+                                                     Margin="0,0,5,0"
+                                                     VerticalAlignment="Center"
+                                                     Visibility="{Binding IsProtected, Converter={StaticResource BoolToVis}}"
+                                                     ToolTip="系统保护进程 / 权限受限：部分底层数据不可读" />
                                             <TextBlock Text="{Binding Name}"
                                                        VerticalAlignment="Center"
                                                        TextTrimming="CharacterEllipsis"
@@ -631,12 +630,10 @@
                 </Grid.ColumnDefinitions>
 
                 <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="&#xE72E;"
-                               FontFamily="Segoe MDL2 Assets"
-                               FontSize="11"
-                               VerticalAlignment="Center"
-                               Margin="0,0,5,0"
-                               Foreground="{DynamicResource Brush.TextSecondary}" />
+                    <Control Style="{StaticResource LockIcon}"
+                             Foreground="{DynamicResource Brush.TextSecondary}"
+                             Margin="0,0,6,0"
+                             VerticalAlignment="Center" />
                     <TextBlock Text="{Binding ElevationText}" FontSize="11.5"
                                Foreground="{DynamicResource Brush.TextSecondary}" />
                 </StackPanel>
