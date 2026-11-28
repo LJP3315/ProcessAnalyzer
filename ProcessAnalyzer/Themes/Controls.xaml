@@ -546,6 +546,8 @@
     <Style x:Key="ProcessGrid" TargetType="DataGrid">
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}" />
+        <!-- TabItem 选中时会设置 SemiBold，属性继承会把表格正文也变粗，这里显式压回常规字重 -->
+        <Setter Property="FontWeight" Value="Normal" />
         <Setter Property="BorderThickness" Value="0" />
         <Setter Property="RowHeight" Value="27" />
         <Setter Property="FontSize" Value="12.5" />

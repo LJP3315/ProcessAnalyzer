@@ -65,13 +65,28 @@
                                  Style="{StaticResource SearchTextBox}"
                                  Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
                                  ToolTip="按进程名模糊搜索，或输入 PID（Ctrl+F 快速定位）" />
+                        <!-- 占位提示：仅在"未聚焦且没有输入"时显示，聚焦后立即让位给光标 -->
                         <TextBlock Text="搜索进程名或 PID…"
                                    Margin="10,0,0,0"
                                    VerticalAlignment="Center"
                                    FontSize="12.5"
                                    IsHitTestVisible="False"
-                                   Foreground="{DynamicResource Brush.TextMuted}"
-                                   Visibility="{Binding HasSearchText, Converter={StaticResource InverseBoolToVis}}" />
+                                   Foreground="{DynamicResource Brush.TextMuted}">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <MultiDataTrigger>
+                                            <MultiDataTrigger.Conditions>
+                                                <Condition Binding="{Binding HasSearchText}" Value="False" />
+                                                <Condition Binding="{Binding IsKeyboardFocusWithin, ElementName=SearchBox}" Value="False" />
+                                            </MultiDataTrigger.Conditions>
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </MultiDataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
                         <Button x:Name="ClearSearchButton"
                                 HorizontalAlignment="Right"
                                 Margin="0,0,5,0"
@@ -711,9 +726,9 @@
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="模块名" Width="2*" MinWidth="150"
                                                     Binding="{Binding Name}" ElementStyle="{StaticResource CellText}" />
+                                <!-- 基地址与表头统一左对齐（定宽十六进制，左对齐同样整齐，且不会出现表头压不住数值的情况） -->
                                 <DataGridTextColumn Header="基地址" Width="190"
-                                                    Binding="{Binding BaseAddressText}" ElementStyle="{StaticResource CellMono}"
-                                                    HeaderStyle="{StaticResource ProcessHeaderRightStyle}" />
+                                                    Binding="{Binding BaseAddressText}" ElementStyle="{StaticResource CellMono}" />
                                 <DataGridTextColumn Header="大小(KB)" Width="100"
                                                     Binding="{Binding SizeKbText}" ElementStyle="{StaticResource CellMonoRight}"
                                                     HeaderStyle="{StaticResource ProcessHeaderRightStyle}" />
