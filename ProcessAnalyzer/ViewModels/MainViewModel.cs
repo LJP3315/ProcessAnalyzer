@@ -43,7 +43,14 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     private bool _detailRefreshing;
     private bool _hardwareRefreshing;
     private bool _applyingView;
+    private bool _syncingRows;
     private ProcessInfo? _selectedProcess;
+
+    /// <summary>
+    /// 选中进程的 PID。选中状态以它为准：列表因刷新/筛选/重排而发生增删移动时，
+    /// 只要该进程还活着就自动恢复选中，避免"选中的进程没多久就消失"。
+    /// </summary>
+    private int? _selectedPid;
 
     private string _sortKey = nameof(ProcessInfo.Name);
     private ListSortDirection _sortDirection = ListSortDirection.Ascending;
@@ -146,12 +153,26 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 return;
             }
 
+            if (value is not null)
+            {
+                _selectedPid = value.Pid;
+            }
+
             OnPropertyChanged(nameof(HasSelection));
             OnPropertyChanged(nameof(SelectionSummary));
             RaiseInterventionCanExecuteChanged();
 
             if (value is null)
             {
+                // 列表刷新（增删移动）时 DataGrid 会把 SelectedItem 短暂置空。
+                // 这种"临时清空"不算用户取消选择：保留 _selectedPid 与详情面板，
+                // 由 ApplyView 末尾的 RestoreSelection() 恢复选中，避免每 1.5 秒闪一下。
+                if (_syncingRows)
+                {
+                    return;
+                }
+
+                _selectedPid = null;
                 Detail.Clear();
             }
             else
@@ -707,7 +728,18 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             List<ProcessInfo> filtered = Filter();
             List<ProcessInfo> desired = IsTreeMode ? BuildTreeRows(filtered) : BuildFlatRows(filtered);
 
-            CollectionSync.Sync(Rows, desired, static p => p.Pid);
+            // 同步行集合期间 DataGrid 可能把 SelectedItem 置空，用这个标记区分"重排导致"与"用户取消选中"
+            _syncingRows = true;
+            try
+            {
+                CollectionSync.Sync(Rows, desired, static p => p.Pid);
+            }
+            finally
+            {
+                _syncingRows = false;
+            }
+
+            RestoreSelection();
 
             OnPropertyChanged(nameof(VisibleCount));
             OnPropertyChanged(nameof(EmptyHint));
@@ -717,6 +749,46 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         {
             _applyingView = false;
         }
+    }
+
+    /// <summary>
+    /// 列表重排后恢复选中：以 <see cref="_selectedPid"/> 为准，
+    /// 进程仍存在则重新指向缓存中的同一个实例（不重新加载详情），已退出则清空。
+    /// </summary>
+    private void RestoreSelection()
+    {
+        if (_selectedPid is not { } pid)
+        {
+            return;
+        }
+
+        if (!_processCache.TryGetValue(pid, out ProcessInfo? info))
+        {
+            _selectedPid = null;
+            if (_selectedProcess is not null)
+            {
+                _selectedProcess = null;
+                OnPropertyChanged(nameof(SelectedProcess));
+                OnPropertyChanged(nameof(HasSelection));
+                OnPropertyChanged(nameof(SelectionSummary));
+                RaiseInterventionCanExecuteChanged();
+            }
+
+            Detail.Clear();
+            return;
+        }
+
+        if (ReferenceEquals(_selectedProcess, info))
+        {
+            return;
+        }
+
+        // 直接改字段：详情面板本来就在显示这个进程，不必再触发一次加载
+        _selectedProcess = info;
+        OnPropertyChanged(nameof(SelectedProcess));
+        OnPropertyChanged(nameof(HasSelection));
+        OnPropertyChanged(nameof(SelectionSummary));
+        RaiseInterventionCanExecuteChanged();
     }
 
     public bool IsEmpty => Rows.Count == 0;
@@ -733,6 +805,15 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
         foreach (ProcessInfo process in _processCache.Values)
         {
+            // 选中的进程始终保留在列表里：
+            // 像「CPU 活跃」这类动态筛选条件会随采样不断变化，若把选中行过滤掉，
+            // 用户刚点中的进程就会"没多久又消失"。保留它可保证可以持续观察同一个进程。
+            if (_selectedPid == process.Pid)
+            {
+                result.Add(process);
+                continue;
+            }
+
             if (OnlyWindowed && !process.HasWindow)
             {
                 continue;
@@ -875,6 +956,24 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         var rows = new List<ProcessInfo>(filtered.Count);
         var visited = new HashSet<int>(filtered.Count);
 
+        // 选中进程的祖先链强制展开：树视图下也要保证"选中的进程一直在列表里"
+        var forcedExpanded = new HashSet<int>();
+        if (_selectedPid is { } selectedPid)
+        {
+            var guard = new HashSet<int>();
+            int cursor = selectedPid;
+            while (guard.Add(cursor) && _processCache.TryGetValue(cursor, out ProcessInfo? node) &&
+                   node.ParentPid != 0 && node.ParentPid != node.Pid && visible.Contains(node.ParentPid))
+            {
+                if (!forcedExpanded.Add(node.ParentPid))
+                {
+                    break;
+                }
+
+                cursor = node.ParentPid;
+            }
+        }
+
         void Walk(ProcessInfo node, int depth)
         {
             // 防止环导致无限递归。
@@ -886,7 +985,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             node.Depth = depth;
             node.HasChildren = childrenByParent.TryGetValue(node.Pid, out List<ProcessInfo>? kids) && kids.Count > 0;
 
-            bool expanded = _expandedPids.Contains(node.Pid);
+            bool expanded = _expandedPids.Contains(node.Pid) || forcedExpanded.Contains(node.Pid);
             if (node.HasChildren)
             {
                 node.IsExpanded = expanded;

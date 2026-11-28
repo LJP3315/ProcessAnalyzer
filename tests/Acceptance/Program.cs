@@ -32,6 +32,7 @@ internal static class Program
         TestSettingsPersistence();
         TestHardwareMonitor();
         await TestMemoryChartsAsync();
+        await TestSelectionStabilityAsync();
 
         Console.WriteLine();
         Console.WriteLine($"共 {_checks} 项检查，失败 {_failures} 项。");
@@ -737,6 +738,92 @@ internal static class Program
         Check("低占用进程的纵轴被放大（曲线不再贴底为直线）",
             viewModel.Detail.CpuChartMaximum <= 20,
             $"上限 {viewModel.Detail.CpuChartMaximum:F0}% / 峰值 {viewModel.Detail.CpuHistory.Max():F1}%");
+
+        viewModel.Dispose();
+    }
+
+    // ---------------------------------------------------------------- 11 选中项稳定性
+    private static async Task TestSelectionStabilityAsync()
+    {
+        Section("11. 选中项稳定性（刷新/动态筛选/树模式都不丢失选中）");
+        var viewModel = new MainViewModel(
+            new ProcessSnapshotService(),
+            new ProcessDetailService(),
+            new ProcessActionService(),
+            new FakeDialogService());
+
+        await viewModel.RefreshAsync();
+
+        ProcessInfo picked = viewModel.Rows[0];
+        viewModel.SelectedProcess = picked;
+        Check("选中后 SelectionSummary 正确",
+            viewModel.SelectionSummary.Contains(picked.Pid.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal),
+            viewModel.SelectionSummary);
+
+        // 1) 普通刷新：选中项必须是同一个实例
+        await viewModel.RefreshAsync();
+        Check("刷新后选中项仍是同一对象", ReferenceEquals(viewModel.SelectedProcess, picked));
+
+        // 2) 动态筛选会不断把进程移出/移入列表，选中项必须始终保留
+        viewModel.OnlyActiveCpu = true;
+        await viewModel.RefreshAsync();
+        Check("开启「CPU 活跃」筛选后，选中进程仍保留在列表中", viewModel.Rows.Contains(picked), $"{viewModel.Rows.Count} 行");
+        Check("筛选后选中项未被清空", ReferenceEquals(viewModel.SelectedProcess, picked));
+        Check("筛选后详情面板仍显示该进程",
+            viewModel.Detail.Pid == picked.Pid || viewModel.Detail.Title.Contains(picked.Pid.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal),
+            viewModel.Detail.Title);
+
+        viewModel.OnlyActiveCpu = false;
+        viewModel.OnlyHighMemory = true;
+        await viewModel.RefreshAsync();
+        Check("切换到「高内存」筛选后选中项依然保留", viewModel.Rows.Contains(picked));
+        viewModel.OnlyHighMemory = false;
+
+        // 3) 树模式：选中子进程后把树全部折叠，选中行仍需可见
+        //    先构造一棵稳定的两级进程树，保证存在子进程可选
+        Process treeRoot = Process.Start(new ProcessStartInfo("cmd.exe", "/c \"ping -n 40 127.0.0.1 >nul\"")
+        {
+            CreateNoWindow = true,
+            UseShellExecute = false,
+        })!;
+        Thread.Sleep(900);
+        await viewModel.RefreshAsync();
+
+        viewModel.ViewMode = ViewMode.Tree;
+        viewModel.ExpandAllCommand.Execute(null);
+        ProcessInfo? child = viewModel.Rows.FirstOrDefault(static p => p.Depth > 0);
+        Check("树中存在子进程可选", child is not null, $"{viewModel.Rows.Count(a => a.Depth > 0)} 个子进程行");
+
+        if (child is not null)
+        {
+            viewModel.SelectedProcess = child;
+            viewModel.CollapseAllCommand.Execute(null);
+            await viewModel.RefreshAsync();
+
+            Check("全部折叠后选中的子进程仍在列表中", viewModel.Rows.Contains(child), $"{viewModel.Rows.Count} 行");
+            Check("选中的子进程深度大于 0（父链被强制展开）", child.Depth > 0, $"Depth={child.Depth}");
+            Check("树模式刷新后选中项保持", ReferenceEquals(viewModel.SelectedProcess, child));
+        }
+
+        try
+        {
+            if (!treeRoot.HasExited)
+            {
+                treeRoot.Kill(true);
+            }
+        }
+        catch (Exception)
+        {
+            // 忽略清理失败。
+        }
+
+        // 4) 进程退出时才允许清空选中
+        int ghostPid = 999_999;
+        var ghost = new ProcessInfo(ghostPid) { Name = "ghost.exe" };
+        viewModel.SelectedProcess = ghost;
+        await viewModel.RefreshAsync();
+        Check("选中不存在的进程后自动清空选中", viewModel.SelectedProcess is null);
+        Check("清空后详情面板回到未选择状态", viewModel.Detail.Pid == -1);
 
         viewModel.Dispose();
     }
