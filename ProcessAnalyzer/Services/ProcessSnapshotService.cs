@@ -21,6 +21,8 @@ public sealed class ProcessSnapshotService
     /// <summary>单个进程的 CPU 采样基线。</summary>
     private readonly record struct CpuBaseline(ulong CpuTicks, long TimestampMs, long StartTicks);
 
+    private readonly ProcessIconService _iconService;
+
     /// <summary>单调时钟，用于计算采样间隔（不受系统时间调整影响）。</summary>
     private readonly Stopwatch _clock = Stopwatch.StartNew();
 
@@ -31,6 +33,9 @@ public sealed class ProcessSnapshotService
     private ulong _previousKernel;
     private ulong _previousUser;
     private bool _hasSystemBaseline;
+
+    public ProcessSnapshotService(ProcessIconService? iconService = null)
+        => _iconService = iconService ?? new ProcessIconService();
 
     /// <summary>执行一次完整采样。必须在单一后台线程上顺序调用（本类不是线程安全的）。</summary>
     public ProcessCaptureResult Capture()
@@ -202,6 +207,7 @@ public sealed class ProcessSnapshotService
             HasWindow = hasWindow,
             ImagePath = imagePath,
             IsProtected = imagePath is null || NativeQuery.IsCriticalProcess(name) || pid <= 4,
+            Icon = _iconService.GetIcon(imagePath),
         };
     }
 

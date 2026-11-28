@@ -35,13 +35,75 @@ public partial class MainWindow : Window
         // 同步初始排序指示器（默认按进程名升序）。
         ApplySortIndicator();
         ApplyTitleBarTheme();
+        RestoreWindowState();
         await _viewModel.InitializeAsync();
     }
 
     private void OnClosed(object? sender, EventArgs e)
     {
+        PersistWindowState();
         ThemeService.ThemeChanged -= OnThemeChanged;
         _viewModel.Dispose();
+    }
+
+    /// <summary>恢复上次关闭时的窗口大小、位置、最大化状态与详情面板高度。</summary>
+    private void RestoreWindowState()
+    {
+        AppSettings settings = _viewModel.Settings;
+
+        Width = Math.Max(MinWidth, settings.WindowWidth);
+        Height = Math.Max(MinHeight, settings.WindowHeight);
+
+        if (settings.HasWindowPosition)
+        {
+            Left = ClampToVirtualScreen(settings.WindowLeft!.Value, SystemParameters.VirtualScreenLeft, SystemParameters.VirtualScreenWidth, 240);
+            Top = ClampToVirtualScreen(settings.WindowTop!.Value, SystemParameters.VirtualScreenTop, SystemParameters.VirtualScreenHeight, 160);
+        }
+
+        if (settings.WindowMaximized)
+        {
+            WindowState = WindowState.Maximized;
+        }
+
+        if (settings.DetailsHeight > 0)
+        {
+            DetailsRow.Height = new GridLength(settings.DetailsHeight);
+        }
+    }
+
+    /// <summary>把窗口位置限制在虚拟屏幕范围内，避免换显示器后窗口跑到屏幕外。</summary>
+    private static double ClampToVirtualScreen(double value, double origin, double extent, double visibleMinimum)
+        => Math.Clamp(value, origin, origin + Math.Max(0, extent - visibleMinimum));
+
+    /// <summary>关闭时把界面状态写回 settings.json。</summary>
+    private void PersistWindowState()
+    {
+        AppSettings settings = _viewModel.Settings;
+
+        if (WindowState == WindowState.Maximized)
+        {
+            settings.WindowMaximized = true;
+            Rect bounds = RestoreBounds;
+            settings.WindowWidth = bounds.Width > 0 ? bounds.Width : Width;
+            settings.WindowHeight = bounds.Height > 0 ? bounds.Height : Height;
+            settings.WindowLeft = bounds.Left;
+            settings.WindowTop = bounds.Top;
+        }
+        else
+        {
+            settings.WindowMaximized = false;
+            settings.WindowWidth = Width;
+            settings.WindowHeight = Height;
+            settings.WindowLeft = Left;
+            settings.WindowTop = Top;
+        }
+
+        if (DetailsRow.Height.IsAbsolute)
+        {
+            settings.DetailsHeight = DetailsRow.Height.Value;
+        }
+
+        _viewModel.PersistSettings();
     }
 
     private void OnThemeChanged(object? sender, bool dark) => ApplyTitleBarTheme();

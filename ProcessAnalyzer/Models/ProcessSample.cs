@@ -10,7 +10,6 @@ public sealed record ProcessSample
     public required int Pid { get; init; }
 
     public required string Name { get; init; }
-
     public int ParentPid { get; init; }
 
     public int SessionId { get; init; }
@@ -41,6 +40,9 @@ public sealed record ProcessSample
     public bool HasWindow { get; init; }
 
     public string? ImagePath { get; init; }
+
+    /// <summary>进程可执行文件的图标（已冻结，可跨线程绑定；取不到时为 null）。</summary>
+    public System.Windows.Media.ImageSource? Icon { get; init; }
 
     /// <summary>是否属于系统保护 / 权限受限进程（无法取得映像路径或属于关键系统进程）。</summary>
     public bool IsProtected { get; init; }

@@ -27,4 +27,9 @@
         <Resource Include="Assets\app.ico" />
     </ItemGroup>
 
+    <ItemGroup>
+        <!-- WMI 查询（风扇转速 / 温度）：微软官方包，.NET 8 起不再内置 -->
+        <PackageReference Include="System.Management" Version="8.0.0" />
+    </ItemGroup>
+
 </Project>

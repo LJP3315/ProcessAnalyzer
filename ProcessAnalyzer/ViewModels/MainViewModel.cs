@@ -29,6 +29,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     private readonly ProcessDetailService _detailService;
     private readonly ProcessActionService _actionService;
     private readonly IDialogService _dialogService;
+    private readonly SettingsService? _settingsService;
+    private readonly HardwareMonitorService _hardwareService = new();
     private readonly DispatcherTimer _timer;
 
     /// <summary>PID → 长期存活的 ProcessInfo 实例（增量刷新的核心数据结构）。</summary>
@@ -39,6 +41,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
     private bool _refreshing;
     private bool _detailRefreshing;
+    private bool _hardwareRefreshing;
     private bool _applyingView;
     private ProcessInfo? _selectedProcess;
 
@@ -49,12 +52,31 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         ProcessSnapshotService snapshotService,
         ProcessDetailService detailService,
         ProcessActionService actionService,
-        IDialogService dialogService)
+        IDialogService dialogService,
+        SettingsService? settingsService = null,
+        AppSettings? settings = null)
     {
         _snapshotService = snapshotService;
         _detailService = detailService;
         _actionService = actionService;
         _dialogService = dialogService;
+        _settingsService = settingsService;
+        Settings = settings ?? new AppSettings();
+
+        // 从持久化设置恢复初始状态（主题由 App 在创建窗口前应用，这里只同步字段）。
+        _isDarkTheme = Settings.IsDarkTheme;
+        _refreshIntervalSeconds = Math.Clamp(Settings.RefreshIntervalSeconds, 0.3, 10);
+        _viewMode = Enum.TryParse(Settings.ViewMode, ignoreCase: true, out ViewMode restoredMode)
+            ? restoredMode
+            : ViewMode.List;
+        _sortKey = string.IsNullOrWhiteSpace(Settings.SortKey) ? nameof(ProcessInfo.Name) : Settings.SortKey;
+        _sortDirection = Settings.SortDescending ? ListSortDirection.Descending : ListSortDirection.Ascending;
+        _onlyWindowed = Settings.OnlyWindowed;
+        _onlyHighMemory = Settings.OnlyHighMemory;
+        _onlyActiveCpu = Settings.OnlyActiveCpu;
+
+        MemoryRing.Add(new PieSegment { Label = "已用内存", Color = MemoryUsedColor });
+        MemoryRing.Add(new PieSegment { Label = "可用内存", Color = MemoryFreeColor });
 
         _timer = new DispatcherTimer(DispatcherPriority.Background)
         {
@@ -101,6 +123,18 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
     /// <summary>物理内存占用百分比历史（顶部折线图）。</summary>
     public ObservableCollection<double> MemoryHistory { get; } = new();
+
+    /// <summary>顶部状态栏"内存占用"环形图对应的两段：已用 / 可用。</summary>
+    public ObservableCollection<PieSegment> MemoryRing { get; } = new();
+
+    /// <summary>"系统资源"页的内存构成饼图：占用最大的若干进程 + 其他进程 + 可用内存。</summary>
+    public ObservableCollection<PieSegment> MemoryComposition { get; } = new();
+
+    /// <summary>风扇转速与温度（多源探测，无法获取时明确显示"不可用"）。</summary>
+    public HardwareInfo Hardware { get; } = new();
+
+    /// <summary>需要跨会话保存的界面设置（由 App 与主窗口读写）。</summary>
+    public AppSettings Settings { get; }
 
     public ProcessInfo? SelectedProcess
     {
@@ -156,6 +190,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             ExpandAllCommand.RaiseCanExecuteChanged();
             CollapseAllCommand.RaiseCanExecuteChanged();
             ApplyView();
+            PersistSettings();
         }
     }
 
@@ -182,6 +217,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             }
 
             OnPropertyChanged(nameof(RefreshIntervalText));
+            PersistSettings();
         }
     }
 
@@ -216,6 +252,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             if (SetProperty(ref _onlyWindowed, value))
             {
                 ApplyView();
+                PersistSettings();
             }
         }
     }
@@ -230,6 +267,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             if (SetProperty(ref _onlyHighMemory, value))
             {
                 ApplyView();
+                PersistSettings();
             }
         }
     }
@@ -244,6 +282,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             if (SetProperty(ref _onlyActiveCpu, value))
             {
                 ApplyView();
+                PersistSettings();
             }
         }
     }
@@ -261,6 +300,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
             OnPropertyChanged(nameof(ThemeButtonText));
             ThemeService.Apply(value);
+            PersistSettings();
         }
     }
 
@@ -385,6 +425,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 StatusText = $"已采样 {capture.Metrics.TotalProcesses} 个进程";
             }
 
+            _ = RefreshHardwareAsync();
             await RefreshDetailAsync();
         }
         catch (Exception ex)
@@ -443,9 +484,104 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         LastSampleMs = capture.ElapsedMs;
         AppendHistory(CpuHistory, capture.Metrics.CpuPercent);
         AppendHistory(MemoryHistory, capture.Metrics.MemoryPercent);
+        UpdateMemoryCharts();
 
         ApplyView();
     }
+
+    #region 内存图表（环形图 + 构成饼图）
+
+    private static readonly System.Windows.Media.Color MemoryUsedColor =
+        System.Windows.Media.Color.FromRgb(0x25, 0x63, 0xEB);
+
+    /// <summary>半透明灰：在浅色和深色主题下都能自然融合。</summary>
+    private static readonly System.Windows.Media.Color MemoryFreeColor =
+        System.Windows.Media.Color.FromArgb(0x55, 0x94, 0xA3, 0xB8);
+
+    private static readonly System.Windows.Media.Color OtherProcessColor =
+        System.Windows.Media.Color.FromArgb(0xBB, 0x94, 0xA3, 0xB8);
+
+    /// <summary>内存构成饼图的定性色板（在浅色/深色背景上均有足够对比度）。</summary>
+    private static readonly System.Windows.Media.Color[] CompositionPalette =
+    {
+        System.Windows.Media.Color.FromRgb(0x25, 0x63, 0xEB),
+        System.Windows.Media.Color.FromRgb(0x7C, 0x3A, 0xED),
+        System.Windows.Media.Color.FromRgb(0x0E, 0xA5, 0xE9),
+        System.Windows.Media.Color.FromRgb(0x10, 0xB9, 0x81),
+        System.Windows.Media.Color.FromRgb(0xF5, 0x9E, 0x0B),
+        System.Windows.Media.Color.FromRgb(0xEF, 0x44, 0x44),
+        System.Windows.Media.Color.FromRgb(0xEC, 0x48, 0x99),
+        System.Windows.Media.Color.FromRgb(0x14, 0xB8, 0xA6),
+    };
+
+    /// <summary>每次采样后刷新环形图与内存构成饼图。</summary>
+    private void UpdateMemoryCharts()
+    {
+        const double bytesPerMb = 1024d * 1024d;
+
+        double totalMb = Metrics.MemoryTotalBytes / bytesPerMb;
+        double usedMb = Metrics.MemoryUsedBytes / bytesPerMb;
+        double percent = Math.Clamp(Metrics.MemoryPercent, 0, 100);
+
+        // 1) 顶部环形图：已用 / 可用
+        if (MemoryRing.Count == 2)
+        {
+            MemoryRing[0].Value = percent;
+            MemoryRing[1].Value = Math.Max(0, 100 - percent);
+        }
+
+        // 2) 内存构成：按进程名聚合，取占用最大的 8 个，其余归入"其他进程"，最后是"可用内存"
+        List<(string Name, double Mb)> topGroups = _processCache.Values
+            .GroupBy(static p => p.Name, StringComparer.OrdinalIgnoreCase)
+            .Select(static g => (Name: g.First().Name, Mb: g.Sum(static p => p.WorkingSetMB)))
+            .OrderByDescending(static g => g.Mb)
+            .Take(8)
+            .ToList();
+
+        double topSum = topGroups.Sum(static g => g.Mb);
+        double othersMb = Math.Max(0, usedMb - topSum);
+        double freeMb = Math.Max(0, totalMb - usedMb);
+
+        var desired = new List<PieSegment>(topGroups.Count + 2);
+        for (int i = 0; i < topGroups.Count; i++)
+        {
+            desired.Add(new PieSegment
+            {
+                Label = topGroups[i].Name,
+                Value = topGroups[i].Mb,
+                Share = totalMb > 0 ? topGroups[i].Mb / totalMb * 100 : 0,
+                Color = CompositionPalette[i % CompositionPalette.Length],
+            });
+        }
+
+        if (othersMb >= 1)
+        {
+            desired.Add(new PieSegment
+            {
+                Label = "其他进程",
+                Value = othersMb,
+                Share = totalMb > 0 ? othersMb / totalMb * 100 : 0,
+                Color = OtherProcessColor,
+            });
+        }
+
+        desired.Add(new PieSegment
+        {
+            Label = "可用内存",
+            Value = freeMb,
+            Share = totalMb > 0 ? freeMb / totalMb * 100 : 0,
+            Color = MemoryFreeColor,
+        });
+
+        CollectionSync.Sync(MemoryComposition, desired, static s => s.Label, static (target, fresh) =>
+        {
+            target.Value = fresh.Value;
+            target.Share = fresh.Share;
+            target.Color = fresh.Color;
+        });
+    }
+
+    #endregion
 
     private static void AppendHistory(ObservableCollection<double> history, double value)
     {
@@ -455,6 +591,56 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             history.RemoveAt(0);
         }
     }
+
+    private async Task RefreshHardwareAsync()
+    {
+        if (_hardwareRefreshing)
+        {
+            return;
+        }
+
+        _hardwareRefreshing = true;
+        try
+        {
+            // 服务内部有 8 秒缓存，这里只是把可能较慢的 WMI 查询挪到后台线程。
+            HardwareReadings readings = await Task.Run(() => _hardwareService.Read());
+            Hardware.Apply(readings);
+        }
+        catch (Exception)
+        {
+            // 硬件信息属于辅助信息，任何失败都不影响主功能。
+        }
+        finally
+        {
+            _hardwareRefreshing = false;
+        }
+    }
+
+    #region 设置持久化
+
+    private void SyncSettings()
+    {
+        Settings.IsDarkTheme = IsDarkTheme;
+        Settings.RefreshIntervalSeconds = RefreshIntervalSeconds;
+        Settings.ViewMode = ViewMode.ToString();
+        Settings.SortKey = _sortKey;
+        Settings.SortDescending = _sortDirection == ListSortDirection.Descending;
+        Settings.OnlyWindowed = OnlyWindowed;
+        Settings.OnlyHighMemory = OnlyHighMemory;
+        Settings.OnlyActiveCpu = OnlyActiveCpu;
+    }
+
+    /// <summary>
+    /// 把当前界面状态写入 settings.json。
+    /// 未注入 <see cref="SettingsService"/> 时为空操作（便于无界面的验收测试）。
+    /// </summary>
+    public void PersistSettings()
+    {
+        SyncSettings();
+        _settingsService?.Save(Settings);
+    }
+
+    #endregion
 
     private async Task RefreshDetailAsync()
     {
@@ -772,6 +958,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(SortMemberPath));
         OnPropertyChanged(nameof(SortDirection));
         ApplyView();
+        PersistSettings();
     }
 
     private void OnProcessExpansionChanged(object? sender, ProcessInfo process)

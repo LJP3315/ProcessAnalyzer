@@ -1,6 +1,7 @@
 using System.IO;
 using System.Windows;
 using System.Windows.Threading;
+using ProcessAnalyzer.Models;
 using ProcessAnalyzer.Services;
 using ProcessAnalyzer.ViewModels;
 
@@ -21,15 +22,25 @@ public partial class App : Application
 
         RegisterGlobalExceptionHandlers();
 
-        // 默认浅色主题；主题切换在运行期通过替换资源字典完成。
-        ThemeService.Apply(dark: false);
+        // 读取上次保存的界面设置（主题、刷新间隔、视图模式、窗口位置等）。
+        var settingsService = new SettingsService();
+        AppSettings settings = settingsService.Load();
+
+        // 默认/上次的主题必须在创建窗口之前应用，避免启动时闪烁。
+        ThemeService.Apply(settings.IsDarkTheme);
 
         var snapshotService = new ProcessSnapshotService();
         var detailService = new ProcessDetailService();
         var actionService = new ProcessActionService();
         var dialogService = new DialogService();
 
-        _viewModel = new MainViewModel(snapshotService, detailService, actionService, dialogService);
+        _viewModel = new MainViewModel(
+            snapshotService,
+            detailService,
+            actionService,
+            dialogService,
+            settingsService,
+            settings);
 
         var window = new MainWindow(_viewModel);
         MainWindow = window;

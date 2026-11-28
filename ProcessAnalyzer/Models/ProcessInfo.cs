@@ -66,6 +66,22 @@ public sealed class ProcessInfo : ObservableObject
         }
     }
 
+    private System.Windows.Media.ImageSource? _icon;
+    /// <summary>进程图标（来自可执行文件的 Shell 图标，取不到时为 null）。</summary>
+    public System.Windows.Media.ImageSource? Icon
+    {
+        get => _icon;
+        set
+        {
+            if (SetProperty(ref _icon, value))
+            {
+                OnPropertyChanged(nameof(HasIcon));
+            }
+        }
+    }
+
+    public bool HasIcon => Icon is not null;
+
     public string PathToolTip => string.IsNullOrEmpty(ImagePath) ? "映像路径不可访问（权限受限或系统保护进程）" : ImagePath!;
 
     #endregion
@@ -286,6 +302,7 @@ public sealed class ProcessInfo : ObservableObject
         IsResponding = sample.IsResponding;
         HasWindow = sample.HasWindow;
         ImagePath = sample.ImagePath;
+        Icon = sample.Icon;
         IsProtected = sample.IsProtected;
     }
 

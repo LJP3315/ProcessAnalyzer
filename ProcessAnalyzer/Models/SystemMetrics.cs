@@ -56,6 +56,7 @@ public sealed class SystemMetrics : ObservableObject
             if (SetProperty(ref _memoryUsedBytes, value))
             {
                 OnPropertyChanged(nameof(MemoryPercent));
+                OnPropertyChanged(nameof(MemoryPercentText));
                 OnPropertyChanged(nameof(MemorySummary));
             }
         }
@@ -70,6 +71,7 @@ public sealed class SystemMetrics : ObservableObject
             if (SetProperty(ref _memoryTotalBytes, value))
             {
                 OnPropertyChanged(nameof(MemoryPercent));
+                OnPropertyChanged(nameof(MemoryPercentText));
                 OnPropertyChanged(nameof(MemorySummary));
             }
         }

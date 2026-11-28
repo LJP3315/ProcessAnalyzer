@@ -28,6 +28,10 @@ internal static class Program
         await TestMainViewModelAsync();
         TestKillAndKillTree();
         TestExport();
+        TestProcessIcons();
+        TestSettingsPersistence();
+        TestHardwareMonitor();
+        await TestMemoryChartsAsync();
 
         Console.WriteLine();
         Console.WriteLine($"共 {_checks} 项检查，失败 {_failures} 项。");
@@ -487,6 +491,245 @@ internal static class Program
 
         File.Delete(csvPath);
         File.Delete(jsonPath);
+    }
+
+    // ---------------------------------------------------------------- 7 进程图标
+    private static void TestProcessIcons()
+    {
+        Section("7. 进程图标提取（SHGetFileInfo + 缓存）");
+        var service = new ProcessIconService();
+        string iconsDir = Path.Combine(AppContext.BaseDirectory, "icons");
+        Directory.CreateDirectory(iconsDir);
+
+        (string Label, string Path)[] targets =
+        {
+            ("explorer", Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe")),
+            ("notepad", Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "System32", "notepad.exe")),
+            ("cmd", Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "System32", "cmd.exe")),
+            ("self", Path.Combine(AppContext.BaseDirectory, "Acceptance.exe")),
+        };
+
+        var extracted = new Dictionary<string, System.Windows.Media.ImageSource?>();
+        foreach ((string label, string path) in targets)
+        {
+            System.Windows.Media.ImageSource? icon = service.GetIcon(path);
+            extracted[label] = icon;
+            Check($"提取 {label}.exe 图标", icon is not null, path);
+
+            if (icon is not null)
+            {
+                SavePng(icon, Path.Combine(iconsDir, label + ".png"));
+            }
+        }
+
+        // 不同程序的图标应当不同 —— 若全部相同说明拿到的是"通用 exe 图标"
+        var distinctHashes = extracted.Values
+            .Where(static i => i is not null)
+            .Select(static i => HashPixels(i!))
+            .Distinct()
+            .Count();
+        Check("不同程序的图标内容不同（确实取到了各自的可执行文件图标）",
+            distinctHashes == extracted.Values.Count(static i => i is not null),
+            $"{distinctHashes} 种不同图标 / {extracted.Values.Count(static i => i is not null)} 个样本");
+
+        Check("图标已冻结（可跨线程绑定）", extracted.Values.All(static i => i is null || i.IsFrozen));
+        Check("取不到路径时返回 null", service.GetIcon(null) is null && service.GetIcon(string.Empty) is null);
+        Check("不存在的文件返回 null", service.GetIcon(@"C:\不存在的目录\none.exe") is null);
+
+        System.Windows.Media.ImageSource? first = extracted["explorer"];
+        Check("同一路径命中缓存（返回同一实例）", ReferenceEquals(first, service.GetIcon(targets[0].Path)));
+
+        Console.WriteLine($"       图标已导出到: {iconsDir}");
+    }
+
+    private static void SavePng(System.Windows.Media.ImageSource source, string path)
+    {
+        var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
+        encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create((System.Windows.Media.Imaging.BitmapSource)source));
+        using FileStream stream = File.Create(path);
+        encoder.Save(stream);
+    }
+
+    private static int HashPixels(System.Windows.Media.ImageSource source)
+    {
+        var bitmap = (System.Windows.Media.Imaging.BitmapSource)source;
+        int stride = bitmap.PixelWidth * 4;
+        var buffer = new byte[stride * bitmap.PixelHeight];
+        bitmap.CopyPixels(buffer, stride, 0);
+        return buffer.Aggregate(17, static (hash, b) => unchecked(hash * 31 + b));
+    }
+
+    // ---------------------------------------------------------------- 8 设置持久化
+    private static void TestSettingsPersistence()
+    {
+        Section("8. 设置持久化（settings.json 读写 + 非法值收敛）");
+        string path = Path.Combine(AppContext.BaseDirectory, "settings-test.json");
+        var service = new SettingsService(path);
+
+        var saved = new AppSettings
+        {
+            IsDarkTheme = true,
+            RefreshIntervalSeconds = 2.0,
+            ViewMode = "Tree",
+            SortKey = "CpuPercent",
+            SortDescending = true,
+            OnlyWindowed = true,
+            OnlyHighMemory = true,
+            WindowWidth = 1440,
+            WindowHeight = 900,
+            WindowLeft = 120,
+            WindowTop = 80,
+            WindowMaximized = true,
+            DetailsHeight = 320,
+        };
+
+        Check("保存设置文件成功", service.Save(saved) && File.Exists(path), path);
+
+        AppSettings loaded = service.Load();
+        Check("暗色主题已持久化", loaded.IsDarkTheme);
+        Check("刷新间隔已持久化", Math.Abs(loaded.RefreshIntervalSeconds - 2.0) < 0.001, loaded.RefreshIntervalSeconds.ToString("F1"));
+        Check("视图模式已持久化", loaded.ViewMode == "Tree", loaded.ViewMode);
+        Check("排序设置已持久化", loaded.SortKey == "CpuPercent" && loaded.SortDescending);
+        Check("筛选开关已持久化", loaded.OnlyWindowed && loaded.OnlyHighMemory);
+        Check("窗口尺寸/位置已持久化",
+            loaded.WindowWidth == 1440 && loaded.WindowHeight == 900 && loaded.WindowLeft == 120 && loaded.WindowTop == 80);
+        Check("最大化与详情面板高度已持久化", loaded.WindowMaximized && Math.Abs(loaded.DetailsHeight - 320) < 0.001);
+
+        // 非法值收敛
+        File.WriteAllText(path, """
+            {
+              "IsDarkTheme": false,
+              "RefreshIntervalSeconds": 999,
+              "ViewMode": "UnknownMode",
+              "SortKey": "",
+              "WindowWidth": 10,
+              "WindowHeight": 10,
+              "DetailsHeight": -5
+            }
+            """);
+        AppSettings sanitized = service.Load();
+        Check("非法刷新间隔被收敛到上限", Math.Abs(sanitized.RefreshIntervalSeconds - 10) < 0.001, sanitized.RefreshIntervalSeconds.ToString("F1"));
+        Check("非法视图模式回落为列表", sanitized.ViewMode == "List", sanitized.ViewMode);
+        Check("空排序列回落为 Name", sanitized.SortKey == "Name");
+        Check("非法窗口尺寸被收敛", sanitized.WindowWidth >= 960 && sanitized.WindowHeight >= 600, $"{sanitized.WindowWidth}x{sanitized.WindowHeight}");
+        Check("非法详情面板高度被收敛", sanitized.DetailsHeight >= 120, sanitized.DetailsHeight.ToString("F0"));
+
+        // 文件损坏时不影响启动
+        File.WriteAllText(path, "{ this is not json");
+        AppSettings fallback = service.Load();
+        Check("配置文件损坏时回退默认值", fallback.RefreshIntervalSeconds == 1.5 && fallback.ViewMode == "List");
+
+        File.Delete(path);
+    }
+
+    // ---------------------------------------------------------------- 9 风扇 / 温度
+    private static void TestHardwareMonitor()
+    {
+        Section("9. 风扇转速与温度（多源探测 + 诚实降级）");
+        var service = new HardwareMonitorService();
+
+        HardwareReadings? readings = null;
+        try
+        {
+            readings = service.Read(force: true);
+        }
+        catch (Exception)
+        {
+            // 探测过程不允许抛异常，落到下面的断言
+        }
+
+        Check("探测过程不抛异常", readings is not null);
+        if (readings is null)
+        {
+            return;
+        }
+
+        Check("给出数据来源", !string.IsNullOrWhiteSpace(readings.Source), readings.Source);
+        Check("给出探测记录（说明试过哪些来源）", !string.IsNullOrWhiteSpace(readings.Diagnostic), readings.Diagnostic);
+        Check("风扇与温度至少有一个可用，或明确标记不可用",
+            readings.HasFan || readings.HasTemperature || readings.Source == "不可用",
+            $"风扇={(readings.HasFan ? readings.FanRpm + " RPM" : "不可用")} " +
+            $"CPU={(readings.HasCpuTemperature ? readings.CpuTemperatureC?.ToString("F1") + " °C" : "不可用")} " +
+            $"GPU={(readings.HasGpuTemperature ? readings.GpuTemperatureC?.ToString("F1") + " °C" : "不可用")}");
+
+        if (readings.HasFan)
+        {
+            Check("风扇转速在合理区间", readings.FanRpm is > 0 and < 20000, readings.FanRpm!.Value.ToString("F0"));
+        }
+
+        if (readings.HasCpuTemperature)
+        {
+            Check("CPU 温度在合理区间", readings.CpuTemperatureC is > -20 and < 150, readings.CpuTemperatureC!.Value.ToString("F1"));
+        }
+
+        if (readings.HasGpuTemperature)
+        {
+            Check("GPU 温度在合理区间", readings.GpuTemperatureC is > -20 and < 150, readings.GpuTemperatureC!.Value.ToString("F1"));
+        }
+
+        var info = new HardwareInfo();
+        info.Apply(readings);
+        Check("界面文案与探测结果一致", info.SourceText.Contains(readings.Source, StringComparison.Ordinal), info.SourceText);
+        Check("工具提示包含解释说明", info.ToolTipText.Contains("Windows", StringComparison.Ordinal) && info.ToolTipText.Length > 100);
+        Check("缓存生效（8 秒内复用同一结果）", ReferenceEquals(service.Read(), service.Read()));
+
+        // 风扇不可用时应自动退化为显示温度（这正是用户要求的降级行为）
+        if (!readings.HasFan && readings.HasTemperature)
+        {
+            Check("风扇不可用时顶部格子改显示温度",
+                info.CellTitle.Contains("温度", StringComparison.Ordinal) && info.CellValue.Contains("°C", StringComparison.Ordinal),
+                $"{info.CellTitle} = {info.CellValue}");
+            Check("副行提示风扇不可用", info.CellSubText.Contains("不可用", StringComparison.Ordinal), info.CellSubText);
+            Check("主值不再置灰", !info.IsCellValueMuted);
+        }
+        else if (!readings.HasTemperature && !readings.HasFan)
+        {
+            Check("完全不可用时主值置灰并显示不可用",
+                info.IsCellValueMuted && info.CellValue == "不可用", $"{info.CellTitle} = {info.CellValue}");
+        }
+    }
+
+    // ---------------------------------------------------------------- 10 内存饼图
+    private static async Task TestMemoryChartsAsync()
+    {
+        Section("10. 内存环形图 / 构成饼图数据");
+        var viewModel = new MainViewModel(
+            new ProcessSnapshotService(),
+            new ProcessDetailService(),
+            new ProcessActionService(),
+            new FakeDialogService());
+
+        await viewModel.RefreshAsync();
+
+        Check("环形图有两段（已用 / 可用）", viewModel.MemoryRing.Count == 2);
+        double ringSum = viewModel.MemoryRing.Sum(static s => s.Value);
+        Check("环形图两段之和为 100%", Math.Abs(ringSum - 100) < 0.001, ringSum.ToString("F2"));
+        Check("环形图已用比例与系统指标一致",
+            Math.Abs(viewModel.MemoryRing[0].Value - viewModel.Metrics.MemoryPercent) < 0.001,
+            $"{viewModel.MemoryRing[0].Value:F1}% vs {viewModel.Metrics.MemoryPercent:F1}%");
+
+        Check("构成饼图至少包含可用内存一项", viewModel.MemoryComposition.Count >= 2, $"{viewModel.MemoryComposition.Count} 段");
+        Check("构成饼图包含可用内存项", viewModel.MemoryComposition.Any(static s => s.Label == "可用内存"));
+        Check("构成饼图各段颜色均有效", viewModel.MemoryComposition.All(static s => s.Brush is not null));
+
+        double compositionSum = viewModel.MemoryComposition.Sum(static s => s.Value);
+        double totalMb = viewModel.Metrics.MemoryTotalBytes / 1024d / 1024d;
+        Check("构成饼图总容量等于物理内存",
+            Math.Abs(compositionSum - totalMb) < totalMb * 0.02,
+            $"{compositionSum:F0} MB vs {totalMb:F0} MB");
+
+        double shareSum = viewModel.MemoryComposition.Sum(static s => s.Share);
+        Check("构成饼图占比之和约为 100%", Math.Abs(shareSum - 100) < 1.0, shareSum.ToString("F2"));
+
+        // 第二次刷新应复用段对象（避免图例闪烁）
+        PieSegment firstSegment = viewModel.MemoryComposition[0];
+        await viewModel.RefreshAsync();
+        Check("刷新后复用饼图分段对象（图例不闪烁）", viewModel.MemoryComposition.Contains(firstSegment));
+
+        Check("系统资源页可用：内存百分比文本已通知更新",
+            viewModel.Metrics.MemoryPercentText.EndsWith('%'), viewModel.Metrics.MemoryPercentText);
+
+        viewModel.Dispose();
     }
 
     /// <summary>测试用对话框服务：记录调用并返回预设结果。</summary>
