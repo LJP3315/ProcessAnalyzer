@@ -1,0 +1,64 @@
+<!--
+    浅色主题调色板（默认）。
+    深色主题 Themes/Dark.xaml 定义了完全相同的资源键，ThemeService 通过替换本字典实现瞬时换肤。
+    因此所有界面元素都必须使用 DynamicResource 引用这些画刷。
+-->
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!-- 背景 / 表面 -->
+    <SolidColorBrush x:Key="Brush.Window" Color="#F8FAFC" />
+    <SolidColorBrush x:Key="Brush.Surface" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="Brush.SurfaceAlt" Color="#F1F5F9" />
+    <SolidColorBrush x:Key="Brush.Header" Color="#F1F5F9" />
+    <SolidColorBrush x:Key="Brush.Scrim" Color="#E6FFFFFF" />
+
+    <!-- 边框 -->
+    <SolidColorBrush x:Key="Brush.Border" Color="#E2E8F0" />
+
+    <!-- 文字 -->
+    <SolidColorBrush x:Key="Brush.TextPrimary" Color="#0F172A" />
+    <SolidColorBrush x:Key="Brush.TextSecondary" Color="#64748B" />
+    <SolidColorBrush x:Key="Brush.TextMuted" Color="#94A3B8" />
+
+    <!-- 强调色（科技蓝） -->
+    <SolidColorBrush x:Key="Brush.Accent" Color="#2563EB" />
+    <SolidColorBrush x:Key="Brush.AccentHover" Color="#1D4ED8" />
+    <SolidColorBrush x:Key="Brush.AccentSoft" Color="#DBEAFE" />
+    <SolidColorBrush x:Key="Brush.OnAccent" Color="#FFFFFF" />
+
+    <!-- 危险色（结束进程） -->
+    <SolidColorBrush x:Key="Brush.Danger" Color="#DC2626" />
+    <SolidColorBrush x:Key="Brush.DangerHover" Color="#B91C1C" />
+    <SolidColorBrush x:Key="Brush.DangerSoft" Color="#FEE2E2" />
+
+    <!-- 预警色（高 CPU / 高内存） -->
+    <SolidColorBrush x:Key="Brush.Warning" Color="#D97706" />
+    <SolidColorBrush x:Key="Brush.WarningSoft" Color="#FEF3C7" />
+
+    <SolidColorBrush x:Key="Brush.Success" Color="#16A34A" />
+
+    <!-- 选中行 -->
+    <SolidColorBrush x:Key="Brush.Selection" Color="#DBEAFE" />
+
+    <!-- 折线图 -->
+    <SolidColorBrush x:Key="Brush.ChartCpu" Color="#2563EB" />
+    <SolidColorBrush x:Key="Brush.ChartMem" Color="#8B5CF6" />
+
+    <LinearGradientBrush x:Key="Brush.ChartCpuFill" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#4D2563EB" Offset="0" />
+        <GradientStop Color="#002563EB" Offset="1" />
+    </LinearGradientBrush>
+
+    <LinearGradientBrush x:Key="Brush.ChartMemFill" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#4D8B5CF6" Offset="0" />
+        <GradientStop Color="#008B5CF6" Offset="1" />
+    </LinearGradientBrush>
+
+    <!-- 标题栏主视觉渐变（工具栏左侧色条） -->
+    <LinearGradientBrush x:Key="Brush.AccentGradient" StartPoint="0,0" EndPoint="1,1">
+        <GradientStop Color="#2563EB" Offset="0" />
+        <GradientStop Color="#7C3AED" Offset="1" />
+    </LinearGradientBrush>
+
+</ResourceDictionary>

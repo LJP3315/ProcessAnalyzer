@@ -4,6 +4,9 @@
 [Ll]og/
 [Ll]ogs/
 
+# 本地临时工作目录（截图脚本、验收测试的临时构建等）
+.build/
+
 # Visual Studio / Rider / .NET 用户与缓存文件
 *.user
 *.userosscache

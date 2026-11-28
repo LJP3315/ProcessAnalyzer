@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <!--
+        验收测试程序（控制台）：直接引用主工程，在不启动界面的前提下验证
+        Service 层与 ViewModel 的核心逻辑（采样、CPU 计算、模块/线程、进程树、增量合并、导出、结束进程）。
+        运行方式：dotnet run 指定 tests\Acceptance\Acceptance.csproj 即可。
+    -->
+    <PropertyGroup>
+        <OutputType>Exe</OutputType>
+        <TargetFramework>net8.0-windows</TargetFramework>
+        <Nullable>enable</Nullable>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <UseWPF>true</UseWPF>
+        <AssemblyName>Acceptance</AssemblyName>
+        <RootNamespace>Acceptance</RootNamespace>
+        <IsPackable>false</IsPackable>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\..\ProcessAnalyzer\ProcessAnalyzer.csproj" />
+    </ItemGroup>
+
+</Project>

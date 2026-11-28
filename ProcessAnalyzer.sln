@@ -1,6 +1,8 @@
-﻿
+
 Microsoft Visual Studio Solution File, Format Version 12.00
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ProcessAnalyzer", "ProcessAnalyzer\ProcessAnalyzer.csproj", "{330C768B-137E-40B1-B786-597D63443C93}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Acceptance", "tests\Acceptance\Acceptance.csproj", "{7F1C3A52-9B24-4E8D-A6C1-2D5B8E4F0A31}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
@@ -12,5 +14,9 @@ Global
 		{330C768B-137E-40B1-B786-597D63443C93}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{330C768B-137E-40B1-B786-597D63443C93}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{330C768B-137E-40B1-B786-597D63443C93}.Release|Any CPU.Build.0 = Release|Any CPU
+		{7F1C3A52-9B24-4E8D-A6C1-2D5B8E4F0A31}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{7F1C3A52-9B24-4E8D-A6C1-2D5B8E4F0A31}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{7F1C3A52-9B24-4E8D-A6C1-2D5B8E4F0A31}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{7F1C3A52-9B24-4E8D-A6C1-2D5B8E4F0A31}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 EndGlobal

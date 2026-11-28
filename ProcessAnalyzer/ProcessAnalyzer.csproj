@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
     <PropertyGroup>
         <OutputType>WinExe</OutputType>
@@ -6,6 +6,17 @@
         <Nullable>enable</Nullable>
         <ImplicitUsings>enable</ImplicitUsings>
         <UseWPF>true</UseWPF>
+        <ApplicationManifest>app.manifest</ApplicationManifest>
+        <AssemblyName>ProcessAnalyzer</AssemblyName>
+        <RootNamespace>ProcessAnalyzer</RootNamespace>
+        <Version>1.0.0</Version>
+        <Product>Windows 进程分析器</Product>
+        <Company>Operating System Course Design</Company>
+        <Description>Windows 进程分析器 - 进程全生命周期监控、父子拓扑树、模块与线程透视、资源统计</Description>
+        <NeutralLanguage>zh-Hans</NeutralLanguage>
+        <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+        <GenerateDocumentationFile>false</GenerateDocumentationFile>
+        <EnforceCodeStyleInBuild>false</EnforceCodeStyleInBuild>
     </PropertyGroup>
 
 </Project>
