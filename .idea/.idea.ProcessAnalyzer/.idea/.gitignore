@@ -1,0 +1,48 @@
+# 编译与构建输出目录
+[Bb]in/
+[Oo]bj/
+[Ll]og/
+[Ll]ogs/
+
+# Visual Studio / Rider / .NET 用户与缓存文件
+*.user
+*.userosscache
+*.sln.docstates
+*.suo
+*.userprefs
+*.csproj.user
+*.pdb
+*.cache
+*.ilspy.db
+*.nupkg
+*.snk
+
+# JetBrains Rider / IDE 个人与临时状态
+.idea/shelf/
+.idea/workspace.xml
+.idea/httpRequests/
+.idea/modules.xml
+.idea/contentModel.xml
+.idea/projectSettingsUpdater.xml
+.idea/*.iml
+.idea/queries/
+.idea/dataSources/
+.idea/dataSources.local.xml
+.idea/usage.statistics.xml
+.idea/dictionaries/
+.idea/.name
+.idea/encodings.xml
+
+# Windows 系统文件
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+
+# 打包与发布产物
+publish/
+*.zip
+*.7z
+*.rar
+*.exe
+!**/bin/**/ProcessAnalyzer.exe
