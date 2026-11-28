@@ -13,17 +13,7 @@
     <configurations />
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="ccd0b574-cddd-4e57-a2fd-22e3e85a52d7" name="更改" comment="">
-      <change beforePath="$PROJECT_DIR$/.idea/.idea.ProcessAnalyzer/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/.idea.ProcessAnalyzer/.idea/workspace.xml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/ProcessAnalyzer/MainWindow.xaml" beforeDir="false" afterPath="$PROJECT_DIR$/ProcessAnalyzer/MainWindow.xaml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/ProcessAnalyzer/ProcessAnalyzer.csproj" beforeDir="false" afterPath="$PROJECT_DIR$/ProcessAnalyzer/ProcessAnalyzer.csproj" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/ProcessAnalyzer/Themes/Controls.xaml" beforeDir="false" afterPath="$PROJECT_DIR$/ProcessAnalyzer/Themes/Controls.xaml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/README.md" beforeDir="false" afterPath="$PROJECT_DIR$/README.md" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/docs/screenshots/01-overview.png" beforeDir="false" afterPath="$PROJECT_DIR$/docs/screenshots/01-overview.png" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/docs/screenshots/03-modules.png" beforeDir="false" afterPath="$PROJECT_DIR$/docs/screenshots/03-modules.png" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/docs/screenshots/04-threads.png" beforeDir="false" afterPath="$PROJECT_DIR$/docs/screenshots/04-threads.png" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/docs/screenshots/05-dark-theme.png" beforeDir="false" afterPath="$PROJECT_DIR$/docs/screenshots/05-dark-theme.png" afterDir="false" />
-    </list>
+    <list default="true" id="ccd0b574-cddd-4e57-a2fd-22e3e85a52d7" name="更改" comment="" />
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
     <option name="HIGHLIGHT_NON_ACTIVE_CHANGELIST" value="false" />
