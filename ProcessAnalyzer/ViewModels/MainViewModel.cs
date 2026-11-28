@@ -707,7 +707,15 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 return;
             }
 
-            Detail.Update(result, cpuPercent);
+            try
+            {
+                Detail.Update(result, cpuPercent);
+            }
+            catch (Exception)
+            {
+                // 详情面板的数据合并失败绝不能冒泡成未观察的任务异常（否则会被终结器线程重新抛出）。
+                Detail.SetUnavailable(pid, name, "刷新详情时出现异常，请重试或重新选择该进程。");
+            }
         }
         finally
         {

@@ -194,6 +194,26 @@ internal static class Program
         int before = changes;
         CollectionSync.Sync(target, desired, m => m.BaseAddress, (existing, fresh) => existing.SizeBytes = fresh.SizeBytes);
         Check("二次同步无额外变更（幂等，界面不闪烁）", changes == before, $"{changes - before} 次额外通知");
+
+        // 回归：desired 里出现重复键（真实场景：两个模块上报相同基地址或基地址为 0）
+        // 旧实现按下标 Move 会抛 ArgumentOutOfRangeException
+        try
+        {
+            var duplicated = new List<ModuleInfo>
+            {
+                new() { Name = "dup1", BaseAddress = 0 },
+                new() { Name = "dup2", BaseAddress = 0 },
+                new() { Name = "normal", BaseAddress = 7 },
+            };
+
+            CollectionSync.Sync(target, duplicated, m => m.BaseAddress, (existing, fresh) => existing.SizeBytes = fresh.SizeBytes);
+            Check("重复键同步不抛异常", true, $"结果 {target.Count} 项");
+            Check("重复键只保留一项", target.Count(m => m.BaseAddress == 0) == 1);
+        }
+        catch (Exception ex)
+        {
+            Check("重复键同步不抛异常", false, ex.GetType().Name + ": " + ex.Message);
+        }
     }
 
     // ---------------------------------------------------------------- 4 ViewModel

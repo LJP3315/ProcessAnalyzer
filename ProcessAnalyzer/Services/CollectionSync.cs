@@ -59,20 +59,33 @@ public static class CollectionSync
         }
 
         // 3) 新增缺失元素，并把已有元素移动到正确位置。
-        for (int i = 0; i < desired.Count; i++)
+        //    注意：desired 里可能出现重复键（例如两个模块上报了相同基地址、或基地址为 0），
+        //    此时若按下标 i 去 Move，i 可能超出 target.Count 而抛 ArgumentOutOfRangeException。
+        //    这里按"每个键只处理第一次出现"的方式跳过重复项，并对移动目标做边界保护。
+        var handledKeys = new HashSet<TKey>();
+        int targetIndex = 0;
+
+        foreach (T wanted in desired)
         {
-            T wanted = desired[i];
             TKey key = keySelector(wanted);
+            if (!handledKeys.Add(key))
+            {
+                // 重复键：忽略后面的重复项
+                continue;
+            }
+
             int currentIndex = IndexOfKey(target, key, keySelector);
 
             if (currentIndex < 0)
             {
-                target.Insert(Math.Min(i, target.Count), wanted);
+                target.Insert(Math.Min(targetIndex, target.Count), wanted);
             }
-            else if (currentIndex != i)
+            else if (currentIndex != targetIndex && targetIndex < target.Count)
             {
-                target.Move(currentIndex, i);
+                target.Move(currentIndex, targetIndex);
             }
+
+            targetIndex++;
         }
     }
 

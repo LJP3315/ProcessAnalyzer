@@ -52,3 +52,6 @@ publish/
 *.rar
 *.exe
 !**/bin/**/ProcessAnalyzer.exe
+# 本地产出的发布压缩包（通过 GitHub Release 分发，不入库）
+dist/
+
