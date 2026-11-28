@@ -43,7 +43,8 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" MinHeight="140" />
             <RowDefinition Height="Auto" />
-            <RowDefinition x:Name="DetailsRow" Height="270" MinHeight="120" />
+            <!-- 详情面板最小高度保证了「系统资源」页图例（两列五行）始终完整可见 -->
+            <RowDefinition x:Name="DetailsRow" Height="270" MinHeight="160" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
@@ -243,24 +244,24 @@
                     </Grid>
                 </Border>
 
-                <!-- 风扇转速 / 温度（不可用时自动退化为显示温度） -->
+                <!-- CPU 温度 -->
                 <Border Grid.Column="4" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1,0,0,0" Padding="12,7"
                         ToolTip="{Binding Hardware.ToolTipText}">
                     <StackPanel VerticalAlignment="Center">
-                        <TextBlock Text="{Binding Hardware.CellTitle}" Style="{StaticResource MetricLabel}" />
-                        <TextBlock Text="{Binding Hardware.CellValue}">
+                        <TextBlock Text="CPU 温度" Style="{StaticResource MetricLabel}" />
+                        <TextBlock Text="{Binding Hardware.TemperatureText}">
                             <TextBlock.Style>
                                 <Style TargetType="TextBlock" BasedOn="{StaticResource MetricValue}">
                                     <Setter Property="FontSize" Value="15" />
                                     <Style.Triggers>
-                                        <DataTrigger Binding="{Binding Hardware.IsCellValueMuted}" Value="True">
+                                        <DataTrigger Binding="{Binding Hardware.IsAvailable}" Value="False">
                                             <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
                                         </DataTrigger>
                                     </Style.Triggers>
                                 </Style>
                             </TextBlock.Style>
                         </TextBlock>
-                        <TextBlock Text="{Binding Hardware.CellSubText}"
+                        <TextBlock Text="{Binding Hardware.SourceShortText}"
                                    FontSize="10.5"
                                    TextTrimming="CharacterEllipsis"
                                    Foreground="{DynamicResource Brush.TextMuted}" />
@@ -550,12 +551,24 @@
 
                             <Border Grid.Column="1" Background="{DynamicResource Brush.SurfaceAlt}" CornerRadius="6" Padding="10,8">
                                 <StackPanel>
-                                    <TextBlock Text="该进程 CPU 走势（近 90 秒）" Style="{StaticResource MetricLabel}" />
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="该进程 CPU 走势（近 90 秒）" Style="{StaticResource MetricLabel}" />
+                                        <TextBlock Grid.Column="1" Text="{Binding Detail.CpuChartLabel}"
+                                                   FontFamily="Consolas, Cascadia Mono"
+                                                   FontSize="10.5"
+                                                   HorizontalAlignment="Right"
+                                                   Foreground="{DynamicResource Brush.TextSecondary}" />
+                                    </Grid>
+                                    <!-- 纵轴按窗口内峰值自适应，避免进程的几个百分点被 0~100 的刻度压成直线 -->
                                     <ctrl:Sparkline Height="74"
                                                     Margin="0,4,0,0"
                                                     Values="{Binding Detail.CpuHistory}"
                                                     Minimum="0"
-                                                    Maximum="100"
+                                                    Maximum="{Binding Detail.CpuChartMaximum}"
                                                     Stroke="{DynamicResource Brush.ChartCpu}"
                                                     Fill="{DynamicResource Brush.ChartCpuFill}"
                                                     GridBrush="{DynamicResource Brush.Border}" />
@@ -613,38 +626,40 @@
                                            Foreground="{DynamicResource Brush.TextMuted}" />
                             </StackPanel>
 
-                            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Margin="0,4,0,0">
-                                <ItemsControl ItemsSource="{Binding MemoryComposition}">
-                                    <ItemsControl.ItemsPanel>
-                                        <ItemsPanelTemplate>
-                                            <UniformGrid Columns="2" />
-                                        </ItemsPanelTemplate>
-                                    </ItemsControl.ItemsPanel>
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate>
-                                            <Grid Margin="0,1,14,1">
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="Auto" />
-                                                    <ColumnDefinition Width="*" />
-                                                    <ColumnDefinition Width="Auto" />
-                                                    <ColumnDefinition Width="52" />
-                                                </Grid.ColumnDefinitions>
-                                                <Ellipse Width="9" Height="9" Fill="{Binding Brush}" VerticalAlignment="Center" />
-                                                <TextBlock Grid.Column="1" Text="{Binding Label}" Margin="8,0,8,0"
-                                                           FontSize="11.5" TextTrimming="CharacterEllipsis"
-                                                           Foreground="{DynamicResource Brush.TextPrimary}" />
-                                                <TextBlock Grid.Column="2" Text="{Binding ValueText}"
-                                                           FontFamily="Consolas, Cascadia Mono" FontSize="11"
-                                                           Foreground="{DynamicResource Brush.TextSecondary}" />
-                                                <TextBlock Grid.Column="3" Text="{Binding ShareText}"
-                                                           FontFamily="Consolas, Cascadia Mono" FontSize="11"
-                                                           HorizontalAlignment="Right"
-                                                           Foreground="{DynamicResource Brush.TextMuted}" />
-                                            </Grid>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                            </ScrollViewer>
+                            <!-- 图例：固定 10 项（前 8 名 + 其他 + 可用），两列五行；
+                                 刻意不使用 ScrollViewer —— ScrollViewer + UniformGrid 在尺寸变化时
+                                 测量不稳定，会让文字整块消失 -->
+                            <ItemsControl Grid.Row="1" Margin="0,4,0,0" VerticalAlignment="Top"
+                                          ItemsSource="{Binding MemoryComposition}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <UniformGrid Columns="2" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid Margin="0,1,14,1">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="52" />
+                                            </Grid.ColumnDefinitions>
+                                            <Ellipse Width="9" Height="9" Fill="{Binding Brush}" VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="1" Text="{Binding Label}" Margin="8,0,8,0"
+                                                       FontSize="11.5" TextTrimming="CharacterEllipsis"
+                                                       Foreground="{DynamicResource Brush.TextPrimary}" />
+                                            <TextBlock Grid.Column="2" Text="{Binding ValueText}"
+                                                       FontFamily="Consolas, Cascadia Mono" FontSize="11"
+                                                       Foreground="{DynamicResource Brush.TextSecondary}" />
+                                            <TextBlock Grid.Column="3" Text="{Binding ShareText}"
+                                                       FontFamily="Consolas, Cascadia Mono" FontSize="11"
+                                                       HorizontalAlignment="Right"
+                                                       Foreground="{DynamicResource Brush.TextMuted}" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
                         </Grid>
 
                         <!-- 硬件监控 -->
@@ -652,27 +667,22 @@
                                 Background="{DynamicResource Brush.SurfaceAlt}" CornerRadius="6" Padding="12,10"
                                 ToolTip="{Binding Hardware.ToolTipText}">
                             <StackPanel>
-                                <TextBlock Text="硬件监控" Style="{StaticResource MetricLabel}" />
+                                <TextBlock Text="CPU 温度" Style="{StaticResource MetricLabel}" />
 
                                 <StackPanel Orientation="Horizontal" Margin="0,5,0,0">
-                                    <TextBlock Text="风扇转速" Style="{StaticResource FieldLabel}" Width="60" />
-                                    <TextBlock Text="{Binding Hardware.FanText}" Style="{StaticResource FieldValueMono}" />
+                                    <TextBlock Text="当前" Style="{StaticResource FieldLabel}" Width="60" />
+                                    <TextBlock Text="{Binding Hardware.TemperatureText}" Style="{StaticResource FieldValueMono}" />
                                 </StackPanel>
 
                                 <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
-                                    <TextBlock Text="CPU 温度" Style="{StaticResource FieldLabel}" Width="60" />
-                                    <TextBlock Text="{Binding Hardware.CpuTemperatureText}" Style="{StaticResource FieldValueMono}" />
-                                </StackPanel>
-
-                                <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
-                                    <TextBlock Text="GPU 温度" Style="{StaticResource FieldLabel}" Width="60" />
-                                    <TextBlock Text="{Binding Hardware.GpuTemperatureText}" Style="{StaticResource FieldValueMono}" />
+                                    <TextBlock Text="传感器" Style="{StaticResource FieldLabel}" Width="60" />
+                                    <TextBlock Text="{Binding Hardware.SensorName}" Style="{StaticResource FieldValue}" TextTrimming="CharacterEllipsis" />
                                 </StackPanel>
 
                                 <TextBlock Text="{Binding Hardware.SourceText}" FontSize="10.5" Margin="0,7,0,0"
                                            TextWrapping="Wrap" Foreground="{DynamicResource Brush.TextMuted}" />
 
-                                <TextBlock Text="风扇转速与 GPU 温度无系统级接口，安装并运行 LibreHardwareMonitor 后会读取真实值；CPU 温度取 ACPI 热区，普通权限即可。"
+                                <TextBlock Text="温度取自 ACPI 热区，普通权限即可读取；安装并运行 LibreHardwareMonitor 后改用其更接近 CPU 核心的传感器读数。"
                                            FontSize="10" Margin="0,6,0,0" TextWrapping="Wrap"
                                            Foreground="{DynamicResource Brush.TextMuted}" />
                             </StackPanel>

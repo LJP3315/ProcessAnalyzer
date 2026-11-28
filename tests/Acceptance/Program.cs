@@ -622,10 +622,10 @@ internal static class Program
         File.Delete(path);
     }
 
-    // ---------------------------------------------------------------- 9 风扇 / 温度
+    // ---------------------------------------------------------------- 9 CPU 温度
     private static void TestHardwareMonitor()
     {
-        Section("9. 风扇转速与温度（多源探测 + 诚实降级）");
+        Section("9. CPU 温度（多源探测 + 诚实降级）");
         var service = new HardwareMonitorService();
 
         HardwareReadings? readings = null;
@@ -646,53 +646,43 @@ internal static class Program
 
         Check("给出数据来源", !string.IsNullOrWhiteSpace(readings.Source), readings.Source);
         Check("给出探测记录（说明试过哪些来源）", !string.IsNullOrWhiteSpace(readings.Diagnostic), readings.Diagnostic);
-        Check("风扇与温度至少有一个可用，或明确标记不可用",
-            readings.HasFan || readings.HasTemperature || readings.Source == "不可用",
-            $"风扇={(readings.HasFan ? readings.FanRpm + " RPM" : "不可用")} " +
-            $"CPU={(readings.HasCpuTemperature ? readings.CpuTemperatureC?.ToString("F1") + " °C" : "不可用")} " +
-            $"GPU={(readings.HasGpuTemperature ? readings.GpuTemperatureC?.ToString("F1") + " °C" : "不可用")}");
+        Check("拿到温度或明确标记不可用",
+            readings.HasTemperature || readings.Source == "不可用",
+            readings.HasTemperature ? $"{readings.CpuTemperatureC:F1} °C（{readings.CpuTemperatureName}）" : "不可用");
 
-        if (readings.HasFan)
-        {
-            Check("风扇转速在合理区间", readings.FanRpm is > 0 and < 20000, readings.FanRpm!.Value.ToString("F0"));
-        }
-
-        if (readings.HasCpuTemperature)
+        if (readings.HasTemperature)
         {
             Check("CPU 温度在合理区间", readings.CpuTemperatureC is > -20 and < 150, readings.CpuTemperatureC!.Value.ToString("F1"));
-        }
-
-        if (readings.HasGpuTemperature)
-        {
-            Check("GPU 温度在合理区间", readings.GpuTemperatureC is > -20 and < 150, readings.GpuTemperatureC!.Value.ToString("F1"));
         }
 
         var info = new HardwareInfo();
         info.Apply(readings);
         Check("界面文案与探测结果一致", info.SourceText.Contains(readings.Source, StringComparison.Ordinal), info.SourceText);
-        Check("工具提示包含解释说明", info.ToolTipText.Contains("Windows", StringComparison.Ordinal) && info.ToolTipText.Length > 100);
+        Check("工具提示包含解释说明", info.ToolTipText.Contains("CPU 温度", StringComparison.Ordinal) && info.ToolTipText.Length > 100);
         Check("缓存生效（8 秒内复用同一结果）", ReferenceEquals(service.Read(), service.Read()));
+        Check("风扇与 GPU 已从模型移除（只保留 CPU 温度）",
+            typeof(HardwareInfo).GetProperty("FanRpm") is null &&
+            typeof(HardwareInfo).GetProperty("GpuTemperatureC") is null);
 
-        // 风扇不可用时应自动退化为显示温度（这正是用户要求的降级行为）
-        if (!readings.HasFan && readings.HasTemperature)
+        if (readings.HasTemperature)
         {
-            Check("风扇不可用时顶部格子改显示温度",
-                info.CellTitle.Contains("温度", StringComparison.Ordinal) && info.CellValue.Contains("°C", StringComparison.Ordinal),
-                $"{info.CellTitle} = {info.CellValue}");
-            Check("副行提示风扇不可用", info.CellSubText.Contains("不可用", StringComparison.Ordinal), info.CellSubText);
-            Check("主值不再置灰", !info.IsCellValueMuted);
+            Check("温度值文案形如 xx.x °C", info.TemperatureText.EndsWith("°C", StringComparison.Ordinal), info.TemperatureText);
+            Check("副行给出数据来源", info.SourceShortText.Contains("来源", StringComparison.Ordinal), info.SourceShortText);
+            Check("可用时不置灰", info.IsAvailable);
         }
-        else if (!readings.HasTemperature && !readings.HasFan)
+        else
         {
-            Check("完全不可用时主值置灰并显示不可用",
-                info.IsCellValueMuted && info.CellValue == "不可用", $"{info.CellTitle} = {info.CellValue}");
+            Check("不可用时显示「不可用」并提示来源缺失",
+                info.TemperatureText == "不可用" && info.SourceShortText.Contains("未提供", StringComparison.Ordinal),
+                $"{info.TemperatureText} / {info.SourceShortText}");
+            Check("不可用时置灰", !info.IsAvailable);
         }
     }
 
-    // ---------------------------------------------------------------- 10 内存饼图
+    // ---------------------------------------------------------------- 10 内存饼图 + CPU 走势刻度
     private static async Task TestMemoryChartsAsync()
     {
-        Section("10. 内存环形图 / 构成饼图数据");
+        Section("10. 内存环形图 / 构成饼图 / 进程 CPU 走势刻度");
         var viewModel = new MainViewModel(
             new ProcessSnapshotService(),
             new ProcessDetailService(),
@@ -728,6 +718,25 @@ internal static class Program
 
         Check("系统资源页可用：内存百分比文本已通知更新",
             viewModel.Metrics.MemoryPercentText.EndsWith('%'), viewModel.Metrics.MemoryPercentText);
+
+        // ---- 进程 CPU 走势：纵轴自适应刻度 ----
+        ProcessInfo target = viewModel.Rows.First();
+        viewModel.SelectedProcess = target;
+        await Task.Delay(400);
+        await viewModel.RefreshAsync();
+        await viewModel.RefreshAsync();
+
+        Check("选中进程后 CPU 曲线在累积", viewModel.Detail.CpuHistory.Count >= 2, $"{viewModel.Detail.CpuHistory.Count} 个点");
+        Check("纵轴上限取自适应刻度（非固定 100）",
+            new[] { 1d, 2, 5, 10, 20, 25, 50, 100 }.Contains(viewModel.Detail.CpuChartMaximum),
+            viewModel.Detail.CpuChartMaximum.ToString("F0"));
+        Check("图例文字包含当前值与峰值",
+            viewModel.Detail.CpuChartLabel.Contains("当前", StringComparison.Ordinal) &&
+            viewModel.Detail.CpuChartLabel.Contains("峰值", StringComparison.Ordinal),
+            viewModel.Detail.CpuChartLabel);
+        Check("低占用进程的纵轴被放大（曲线不再贴底为直线）",
+            viewModel.Detail.CpuChartMaximum <= 20,
+            $"上限 {viewModel.Detail.CpuChartMaximum:F0}% / 峰值 {viewModel.Detail.CpuHistory.Max():F1}%");
 
         viewModel.Dispose();
     }

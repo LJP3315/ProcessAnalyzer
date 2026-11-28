@@ -76,7 +76,7 @@
 
 | Tab | 内容 |
 | --- | --- |
-| 常规概览 | 映像路径、**完整命令行**、所属用户、文件描述 / 厂商 / 版本、启动时间、运行时长、累计 CPU 时间、优先级、会话、架构、线程/句柄、内存；右侧为该进程 CPU 走势折线图 |
+| 常规概览 | 映像路径、**完整命令行**、所属用户、文件描述 / 厂商 / 版本、启动时间、运行时长、累计 CPU 时间、优先级、会话、架构、线程/句柄、内存；右侧为该进程 CPU 走势折线图（**纵轴按窗口内峰值自适应**，并标注「当前 x% · 峰值 y%」，避免几个百分点的波动被 0~100 刻度压成直线） |
 | 加载模块 | 全部 `.exe` / `.dll`：模块名、基地址（`0x00007FF...`）、大小（KB）、磁盘路径，按大小降序 |
 | 线程列表 | TID、当前/基础优先级、线程状态（`Running/Wait/Ready/...`）、等待原因（`UserRequest/Executive/...`）、累计 CPU 时间、起始时间 |
 
@@ -103,7 +103,7 @@
 | **内存构成饼图** | 「系统资源」页按进程名聚合内存占用，展示 **前 8 名 + 其他进程 + 可用内存**，配两列图例（名称 / 容量 / 占比）；分段对象增量复用，刷新时图例不闪烁 |
 | **进程图标列** | 通过 Shell 的 `SHGetFileInfo` 提取每个可执行文件图标（32×32，界面缩放为 16 DIP 以适配高 DPI），按路径缓存、在后台线程提取并 `Freeze()`，不阻塞 UI |
 | **设置持久化** | 主题、刷新间隔、视图模式、排序列与方向、三个筛选开关、窗口尺寸/位置/最大化状态、详情面板高度都会写入 `%LOCALAPPDATA%\ProcessAnalyzer\settings.json`，下次启动自动恢复（含非法值收敛与损坏文件回退） |
-| **风扇转速 / CPU 温度 / GPU 温度** | 多源探测：LibreHardwareMonitor / OpenHardwareMonitor（唯一能给出风扇转速与 GPU 温度）→ 性能计数器 `Win32_PerfFormattedData_Counters_ThermalZoneInformation`（**普通权限即可读 CPU / 热区温度**）→ `Win32_Fan` → ACPI 热区。顶部格子自适应：有转速显示转速，否则**自动改为显示 CPU 温度**，都没有才显示「不可用」；「系统资源」页同时列出风扇 / CPU / GPU 三项与数据来源 |
+| **CPU 温度** | 多源探测：LibreHardwareMonitor / OpenHardwareMonitor 的传感器（最接近核心温度，需安装并运行）→ 性能计数器 `Win32_PerfFormattedData_Counters_ThermalZoneInformation`（**普通权限即可读 ACPI 热区温度**）→ `MSAcpi_ThermalZoneTemperature`（需管理员）。顶部状态栏与「系统资源」页都显示温度与数据来源，取不到时明确显示「不可用」并列出探测记录 |
 
 ### 非功能需求
 
@@ -132,7 +132,7 @@ ProcessAnalyzer/
 │   ├─ ProcessDetailResult.cs   详情透视结果 DTO
 │   ├─ SystemMetrics.cs         全局资源摘要（供概览栏绑定）
 │   ├─ PieSegment.cs            饼图/环形图的一段（含颜色与占比）
-│   ├─ HardwareInfo.cs          风扇转速 / 温度状态与说明文案
+│   ├─ HardwareInfo.cs          CPU 温度状态与说明文案
 │   ├─ AppSettings.cs           需要跨会话保存的界面状态
 │   └─ PriorityNames.cs         优先级中文显示名
 ├─ Services/        核心采集与分析引擎
@@ -142,7 +142,7 @@ ProcessAnalyzer/
 │   ├─ ProcessDetailService.cs  模块 / 线程 / 命令行 / 版本信息
 │   ├─ ProcessIconService.cs    SHGetFileInfo 提取进程图标 + 路径缓存
 │   ├─ ProcessActionService.cs  结束进程、结束进程树、定位文件
-│   ├─ HardwareMonitorService.cs WMI 探测风扇转速与温度（多源 + 降级）
+│   ├─ HardwareMonitorService.cs WMI 探测 CPU 温度（多源 + 降级）
 │   ├─ SettingsService.cs       界面设置的读写与非法值收敛
 │   ├─ ExportService.cs         CSV / JSON 报告导出
 │   ├─ CollectionSync.cs        可观察集合的最小差异合并
@@ -235,7 +235,7 @@ JetBrains Rider：直接打开 `ProcessAnalyzer.sln`，运行 `ProcessAnalyzer` 
 ## 验收测试
 
 `tests/Acceptance` 是一个不启动界面的控制台验收程序，直接引用主工程，
-覆盖 Service 层与 ViewModel 的核心逻辑（131 项检查全部通过）：
+覆盖 Service 层与 ViewModel 的核心逻辑（136 项检查全部通过）：
 
 ```powershell
 dotnet run --project tests\Acceptance\Acceptance.csproj
@@ -251,7 +251,7 @@ dotnet run --project tests\Acceptance\Acceptance.csproj
 6. **导出**：CSV（BOM、表头、摘要、行数）、JSON（可解析、字段、中文不转义）。
 7. **进程图标**：四个不同 exe 的图标确实互不相同（排除“通用 exe 图标”）、已冻结可跨线程、缓存命中、空路径/不存在文件返回 null。
 8. **设置持久化**：字段往返、非法值收敛（刷新间隔/窗口尺寸/详情高度/视图模式）、配置文件损坏时回退默认值。
-9. **风扇与温度**：探测不抛异常、给出数据来源与逐项探测记录、CPU/GPU 温度区间校验、无数据时明确标记不可用、8 秒缓存生效、**风扇不可用时顶部格子自动退化为显示温度**。
+9. **CPU 温度**：探测不抛异常、给出数据来源与逐项探测记录、温度区间校验、无数据时明确标记不可用、8 秒缓存生效，并断言风扇/GPU 相关成员已从模型中移除。
 10. **内存图表**：环形图两段之和为 100% 且与系统指标一致；构成饼图总容量等于物理内存、占比合计 100%、刷新时复用分段对象。
 
 > 说明：在受限容器中运行时，进程可见性会被裁剪（只能看到容器内进程），
@@ -298,8 +298,8 @@ ProcessAnalyzer/                 ← 仓库根（解决方案）
 3. **CPU 占用率**按逻辑核心数归一化到 0~100%（多核全占为 100%），与任务管理器“单核 100%”的
    展示口径不同；导出报告与界面保持一致。
 4. 快照导出的是“当前视图”的行（受搜索与筛选影响），便于按条件做实验分析。
-5. **风扇转速与 GPU 温度**：Windows 没有对应接口——风扇转速仅少数主板通过 `Win32_Fan` 上报，
-   GPU 也只有利用率/显存类性能计数器，**没有任何系统级温度 API**。这两项在安装并运行
-   **LibreHardwareMonitor** 后会由本程序自动读取。
-   **CPU 温度**走性能计数器读取 ACPI 热区，普通权限即可（该值是热区温度，通常接近 CPU，
-   但不等于核心温度；`MSAcpi_ThermalZoneTemperature` 作为兜底需要管理员权限）。
+5. **CPU 温度**取自 ACPI 热区（性能计数器 `Win32_PerfFormattedData_Counters_ThermalZoneInformation`，
+   普通权限即可），该值通常接近 CPU 温度但**不等于核心温度**；`MSAcpi_ThermalZoneTemperature` 作为兜底需要管理员权限。
+   安装并运行 **LibreHardwareMonitor** 后，程序会改用其更接近核心的传感器读数。
+   风扇转速与 GPU 温度因 Windows 没有任何系统级接口（`Win32_Fan` 多数机器无实例、GPU 只有利用率/显存计数器），
+   按需求已从界面移除。

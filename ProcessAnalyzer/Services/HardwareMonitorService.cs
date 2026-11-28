@@ -6,14 +6,13 @@ using ProcessAnalyzer.Models;
 namespace ProcessAnalyzer.Services;
 
 /// <summary>
-/// 硬件监控服务：读取风扇转速、CPU 温度与 GPU 温度。
+/// CPU 温度探测服务。
 /// <para>
-/// Windows 本身没有风扇转速与 GPU 温度的标准 API，因此按可用性从高到低依次尝试：
+/// Windows 没有统一的 CPU 温度 API，因此按可用性从高到低依次尝试：
 /// <list type="number">
-///   <item>LibreHardwareMonitor / OpenHardwareMonitor 的 WMI 命名空间 —— 能拿到真实 RPM 与 GPU 温度（需安装并运行）；</item>
-///   <item>性能计数器 <c>Win32_PerfFormattedData_Counters_ThermalZoneInformation</c> —— 普通权限即可读取 CPU/热区温度；</item>
-///   <item>WMI <c>Win32_Fan</c> —— 少数主板/整机会上报 DesiredSpeed；</item>
-///   <item>WMI <c>MSAcpi_ThermalZoneTemperature</c>（root\wmi）—— 温度兜底，需要管理员权限。</item>
+///   <item>LibreHardwareMonitor / OpenHardwareMonitor 的 WMI 传感器 —— 最接近核心温度（需用户安装并运行该工具）；</item>
+///   <item>性能计数器 <c>Win32_PerfFormattedData_Counters_ThermalZoneInformation</c> —— 普通权限即可读取 ACPI 热区温度；</item>
+///   <item>WMI <c>MSAcpi_ThermalZoneTemperature</c>（root\wmi）—— 兜底，需要管理员权限。</item>
 /// </list>
 /// 全部不可用时返回"不可用"并附带逐项探测记录，界面据此给出解释而不是显示假数据。
 /// </para>
@@ -27,7 +26,7 @@ public sealed class HardwareMonitorService
     private HardwareReadings _last = HardwareReadings.Unavailable;
     private DateTime _lastReadUtc = DateTime.MinValue;
 
-    /// <summary>读取硬件状态（带缓存）。</summary>
+    /// <summary>读取 CPU 温度（带缓存）。</summary>
     public HardwareReadings Read(bool force = false)
     {
         lock (_gate)
@@ -46,16 +45,11 @@ public sealed class HardwareMonitorService
     private static HardwareReadings Probe()
     {
         var notes = new List<string>();
-        var sources = new List<string>();
+        double? temperature = null;
+        string? sensorName = null;
+        string source = "不可用";
 
-        double? fanRpm = null;
-        string? fanName = null;
-        double? cpuTemperature = null;
-        string? cpuTemperatureName = null;
-        double? gpuTemperature = null;
-        string? gpuTemperatureName = null;
-
-        // 1) LibreHardwareMonitor / OpenHardwareMonitor（唯一能同时给出风扇与 GPU 温度的来源）
+        // 1) LibreHardwareMonitor / OpenHardwareMonitor（最接近核心温度）
         foreach ((string ns, string name) in new[]
                  {
                      ("root\\LibreHardwareMonitor", "LibreHardwareMonitor"),
@@ -68,82 +62,50 @@ public sealed class HardwareMonitorService
                 continue;
             }
 
-            MonitorReadings? candidate = ReadFromMonitorNamespace(ns);
-            if (candidate is not { } readings)
+            if (ReadFromMonitorNamespace(ns) is not { } reading)
             {
-                notes.Add($"{name}（未发现风扇/温度传感器）");
+                notes.Add($"{name}（未发现温度传感器）");
                 continue;
             }
 
-            fanRpm ??= readings.FanRpm;
-            fanName ??= readings.FanName;
-            cpuTemperature ??= readings.CpuTemperature;
-            cpuTemperatureName ??= readings.CpuTemperatureName;
-            gpuTemperature ??= readings.GpuTemperature;
-            gpuTemperatureName ??= readings.GpuTemperatureName;
-            sources.Add(name);
-            notes.Add($"{name}（成功）");
+            temperature = reading.Value;
+            sensorName = reading.SensorName;
+            source = name;
+            notes.Add($"{name}（成功，{reading.Value:F1} °C）");
+            break;
         }
 
-        // 2) 性能计数器：热区温度（普通权限可读）
-        if (cpuTemperature is null)
+        // 2) 性能计数器：ACPI 热区温度（普通权限可读）
+        if (temperature is null)
         {
             double? zone = ReadThermalZoneCounters(out string zoneNote);
             notes.Add(zoneNote);
             if (zone is not null)
             {
-                cpuTemperature = zone;
-                cpuTemperatureName = "ACPI 热区";
-                sources.Add("热区计数器");
+                temperature = zone;
+                sensorName = "ACPI 热区";
+                source = "热区计数器";
             }
         }
 
-        // 3) Win32_Fan
-        if (fanRpm is null)
-        {
-            (double? rpm, string? name, string note) = ReadWin32Fan();
-            notes.Add(note);
-            if (rpm is not null)
-            {
-                fanRpm = rpm;
-                fanName = name;
-                sources.Add("Win32_Fan");
-            }
-        }
-
-        // 4) ACPI 热区（root\wmi，需管理员）
-        if (cpuTemperature is null)
+        // 3) ACPI 热区（root\wmi，需管理员）
+        if (temperature is null)
         {
             double? acpi = ReadAcpiThermalZone(out string acpiNote);
             notes.Add(acpiNote);
             if (acpi is not null)
             {
-                cpuTemperature = acpi;
-                cpuTemperatureName = "ACPI 热区（WMI）";
-                sources.Add("ACPI 热区");
+                temperature = acpi;
+                sensorName = "ACPI 热区";
+                source = "ACPI 热区";
             }
         }
 
-        return new HardwareReadings(
-            fanRpm,
-            fanName,
-            cpuTemperature,
-            cpuTemperatureName,
-            gpuTemperature,
-            gpuTemperatureName,
-            sources.Count > 0 ? string.Join(" + ", sources) : "不可用",
-            string.Join("；", notes));
+        return new HardwareReadings(temperature, sensorName, source, string.Join("；", notes));
     }
 
-    private readonly record struct MonitorReadings(
-        double? FanRpm,
-        string? FanName,
-        double? CpuTemperature,
-        string? CpuTemperatureName,
-        double? GpuTemperature,
-        string? GpuTemperatureName);
-
-    private static MonitorReadings? ReadFromMonitorNamespace(string @namespace)
+    /// <summary>从 LibreHardwareMonitor 风格的 WMI 命名空间里取一个"像 CPU"的温度读数。</summary>
+    private static (double Value, string? SensorName)? ReadFromMonitorNamespace(string @namespace)
     {
         try
         {
@@ -151,56 +113,49 @@ public sealed class HardwareMonitorService
                 new ManagementScope(@namespace),
                 new ObjectQuery("SELECT Name, SensorType, Value FROM Sensor"));
 
-            double? fan = null;
-            string? fanName = null;
-            double? cpu = null;
-            string? cpuName = null;
-            double? gpu = null;
-            string? gpuName = null;
+            double? best = null;
+            string? bestName = null;
 
             foreach (ManagementBaseObject item in searcher.Get())
             {
                 using (item)
                 {
-                    string? type = item["SensorType"] as string;
-                    double? value = ToDouble(item["Value"]);
-                    string? name = item["Name"] as string;
-                    if (value is not > 0 || type is null)
+                    if (!string.Equals(item["SensorType"] as string, "Temperature", StringComparison.OrdinalIgnoreCase))
                     {
                         continue;
                     }
 
-                    if (type.Equals("Fan", StringComparison.OrdinalIgnoreCase) && fan is null)
+                    double? value = ToDouble(item["Value"]);
+                    if (value is not (> -20 and < 150))
                     {
-                        fan = value;
-                        fanName = name;
+                        continue;
                     }
-                    else if (type.Equals("Temperature", StringComparison.OrdinalIgnoreCase) && value is > -20 and < 150)
+
+                    string? name = item["Name"] as string;
+
+                    // 优先取名字里带 CPU / Package / Core 的传感器
+                    bool looksLikeCpu = name is not null &&
+                                        (name.Contains("CPU", StringComparison.OrdinalIgnoreCase) ||
+                                         name.Contains("Package", StringComparison.OrdinalIgnoreCase) ||
+                                         name.Contains("Core", StringComparison.OrdinalIgnoreCase));
+
+                    if (looksLikeCpu)
                     {
-                        // GPU 温度（Name 形如 "GPU Core"）与 CPU 温度分开收集
-                        if (name?.Contains("GPU", StringComparison.OrdinalIgnoreCase) == true)
+                        if (best is null || value > best)
                         {
-                            if (gpu is null || gpu < value)
-                            {
-                                gpu = value;
-                                gpuName = name;
-                            }
+                            best = value;
+                            bestName = name;
                         }
-                        else if (cpu is null || name?.Contains("CPU", StringComparison.OrdinalIgnoreCase) == true || name?.Contains("Package", StringComparison.OrdinalIgnoreCase) == true)
-                        {
-                            cpu = value;
-                            cpuName = name;
-                        }
+                    }
+                    else if (best is null)
+                    {
+                        best = value;
+                        bestName = name;
                     }
                 }
             }
 
-            if (fan is null && cpu is null && gpu is null)
-            {
-                return null;
-            }
-
-            return new MonitorReadings(fan, fanName, cpu, cpuName, gpu, gpuName);
+            return best is null ? null : (best.Value, bestName);
         }
         catch (Exception)
         {
@@ -251,34 +206,6 @@ public sealed class HardwareMonitorService
         {
             note = $"热区计数器（{DescribeError(ex)}）";
             return null;
-        }
-    }
-
-    private static (double? Rpm, string? Name, string Note) ReadWin32Fan()
-    {
-        try
-        {
-            using var searcher = new ManagementObjectSearcher(
-                new ManagementScope(@"root\cimv2"),
-                new ObjectQuery("SELECT Name, DesiredSpeed FROM Win32_Fan"));
-
-            foreach (ManagementBaseObject item in searcher.Get())
-            {
-                using (item)
-                {
-                    double? speed = ToDouble(item["DesiredSpeed"]);
-                    if (speed is > 0)
-                    {
-                        return (speed, item["Name"] as string, "Win32_Fan（成功）");
-                    }
-                }
-            }
-
-            return (null, null, "Win32_Fan（无实例）");
-        }
-        catch (Exception ex) when (ex is ManagementException or UnauthorizedAccessException or COMException)
-        {
-            return (null, null, $"Win32_Fan（{DescribeError(ex)}）");
         }
     }
 

@@ -36,6 +36,26 @@ public sealed class ProcessDetailViewModel : ObservableObject
     /// <summary>该进程的 CPU 使用率历史（供详情面板折线图使用）。</summary>
     public ObservableCollection<double> CpuHistory { get; } = new();
 
+    private double _cpuChartMaximum = 10;
+    /// <summary>
+    /// 进程 CPU 折线图的纵轴上限。
+    /// 采用自适应刻度：进程通常只占几个百分点，固定 0~100 会把它压成一条贴底的直线，
+    /// 看上去"没有任何变化"；这里按窗口内峰值自动选取 1/2/5/10/20/25/50/100 的刻度。
+    /// </summary>
+    public double CpuChartMaximum
+    {
+        get => _cpuChartMaximum;
+        private set => SetProperty(ref _cpuChartMaximum, value);
+    }
+
+    private string _cpuChartLabel = "当前 — · 峰值 —";
+    /// <summary>折线图右上角文字：当前值 / 窗口内峰值。</summary>
+    public string CpuChartLabel
+    {
+        get => _cpuChartLabel;
+        private set => SetProperty(ref _cpuChartLabel, value);
+    }
+
     private int _pid = -1;
     public int Pid
     {
@@ -251,6 +271,8 @@ public sealed class ProcessDetailViewModel : ObservableObject
         Message = string.Empty;
         _modulesAccessible = true;
         _threadsAccessible = true;
+        CpuChartMaximum = 10;
+        CpuChartLabel = "当前 — · 峰值 —";
         Modules.Clear();
         Threads.Clear();
         CpuHistory.Clear();
@@ -324,6 +346,8 @@ public sealed class ProcessDetailViewModel : ObservableObject
             CpuHistory.RemoveAt(0);
         }
 
+        UpdateCpuChartScale(cpuPercent);
+
         var warnings = new List<string>();
         _modulesAccessible = result.ModulesAccessible;
         _threadsAccessible = result.ThreadsAccessible;
@@ -368,6 +392,34 @@ public sealed class ProcessDetailViewModel : ObservableObject
     }
 
     private static string OrDash(string? value) => string.IsNullOrWhiteSpace(value) ? "—" : value!;
+
+    /// <summary>按窗口内峰值选取"好看"的纵轴上限，让几个百分点的波动也能看清。</summary>
+    private void UpdateCpuChartScale(double current)
+    {
+        double peak = 0;
+        foreach (double value in CpuHistory)
+        {
+            if (value > peak)
+            {
+                peak = value;
+            }
+        }
+
+        double target = peak * 1.15;
+        double[] steps = { 1, 2, 5, 10, 20, 25, 50, 100 };
+        double maximum = 100;
+        foreach (double step in steps)
+        {
+            if (target <= step)
+            {
+                maximum = step;
+                break;
+            }
+        }
+
+        CpuChartMaximum = maximum;
+        CpuChartLabel = $"当前 {current:F1}% · 峰值 {peak:F1}%";
+    }
 
     private static string FormatUptime(DateTime? startTime)
     {
